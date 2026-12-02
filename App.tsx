@@ -6,14 +6,13 @@ import StudioWorkspace from "./components/StudioWorkspace";
 import AdminWorkspace from "./components/AdminWorkspace";
 import PremiumScreen from "./components/PremiumScreen";
 import { HeroMascot } from "./components/HimeArtwork";
-import DesignCatalog from "./components/DesignCatalog";
 import SettingsScreen from "./components/SettingsScreen";
 import ReportAccountModal from "./components/ReportAccountModal";
 import { supabase } from "./lib/supabase";
 import { SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 
 type Role = "client" | "master";
-type Tab = "home" | "designs" | "masters" | "profile" | "workspace" | "settings" | "admin" | "premium";
+type Tab = "home" | "masters" | "profile" | "workspace" | "settings" | "admin" | "premium";
 type Post = { id: string | number; uri: string; kind: string; caption: string };
 type Price = { id: number; title: string; amount: string };
 type BookingService = { id: string; title: string; price: string; duration_minutes: number };
@@ -24,13 +23,6 @@ const burgundy = "#651D32";
 const ink = "#171316";
 const muted = "#8D8186";
 const paper = "#FAF7F6";
-
-const designs = [
-  { title: "Бордовый глянец", detail: "Миндалевидная форма · средняя длина", tag: "Классика", mark: "✦" },
-  { title: "Нежный нюд", detail: "Квадрат · короткая длина", tag: "Минимализм", mark: "♡" },
-  { title: "Вишнёвый акцент", detail: "Овал · длинная длина", tag: "Тренд", mark: "✧" },
-  { title: "Молочный френч", detail: "Мягкий квадрат · средняя длина", tag: "Френч", mark: "❀" },
-];
 
 const masters: Master[] = [];
 
@@ -407,12 +399,6 @@ export default function App() {
           </View>
           {isClient ? <>
             <SectionTitle title="Твой город" /><TouchableOpacity style={styles.citySelect} onPress={() => setCityPickerVisible(true)}><Text style={styles.citySelectIcon}>⌖</Text><View style={{flex:1}}><Text style={styles.citySelectLabel}>Сейчас выбран</Text><Text style={styles.citySelectValue}>{city || "Выбери город"}</Text></View><Text style={styles.citySelectArrow}>›</Text></TouchableOpacity>
-            <SectionTitle title="Подбери настроение" action="Весь каталог" />
-            <View style={styles.homeQuickGrid}>
-              {[["Короткие","⌁"],["Нюдовые","♡"],["Яркие","✦"],["Френч","✧"]].map(([label,icon])=><TouchableOpacity key={label} style={styles.homeQuickCard} onPress={()=>setTab("designs")}><Text style={styles.homeQuickIcon}>{icon}</Text><Text style={styles.homeQuickLabel}>{label}</Text></TouchableOpacity>)}
-            </View>
-            <SectionTitle title="Дизайны, которые вдохновляют" />
-            {designs.slice(0,2).map((d,i)=><DesignCard key={d.title} item={d} index={i}/>)}
             <SectionTitle title="Мастера рядом" />
             {masters.filter(m=>m.city.toLowerCase()===city.toLowerCase()).slice(0,1).map((m,i)=><MasterCard key={i} item={m} onPress={()=>{void openMaster(m);}} saved={saved.includes(m.user_id)} onToggleSaved={()=>{void toggleSaved(m.user_id);}} />)}
             <Button title="Найти мастера" onPress={()=>setTab("masters")}/><Button title="Мои записи и избранное" secondary onPress={()=>setTab("workspace")}/>
@@ -427,7 +413,6 @@ export default function App() {
             <Button title="HIME PRO · Возможности подписки" secondary onPress={()=>setTab("premium")}/>
           </>}
         </>}
-        {tab === "designs" && <DesignCatalog />}
         {tab === "premium" && <PremiumScreen />}
         {tab === "masters" && <>
           <Text style={styles.kicker}>FIND YOUR NAIL ARTIST</Text><Text style={styles.pageTitle}>Каталог мастеров</Text><Text style={styles.body}>Поиск по городу. Смотри портфолио, рейтинг и отзывы перед записью.</Text>
@@ -453,7 +438,7 @@ export default function App() {
         </>}
       </Animated.ScrollView>
       <View style={styles.nav}>
-        {[["home","⌂","Главная"],["designs","✧","Дизайны"],["masters","♧","Мастера"],["workspace","▦","Кабинет"],["profile","♙","Профиль"],["settings","⚙","Настройки"]].map(([key, icon, label]) => <TouchableOpacity key={key} onPress={() => setTab(key as Tab)} style={styles.navItem}><Text style={[styles.navIcon,tab===key&&styles.navIconActive]}>{icon}</Text><Text style={[styles.navText, tab === key && styles.navTextActive]}>{label}</Text><View style={[styles.navDot, tab === key && styles.navDotActive]} /></TouchableOpacity>)}
+        {[["home","⌂","Главная"],["masters","♧","Мастера"],["workspace","▦","Кабинет"],["profile","♙","Профиль"],["settings","⚙","Настройки"]].map(([key, icon, label]) => <TouchableOpacity key={key} onPress={() => setTab(key as Tab)} style={styles.navItem}><Text style={[styles.navIcon,tab===key&&styles.navIconActive]}>{icon}</Text><Text style={[styles.navText, tab === key && styles.navTextActive]}>{label}</Text><View style={[styles.navDot, tab === key && styles.navDotActive]} /></TouchableOpacity>)}
       </View>
       <Modal visible={!!selectedPortfolioPost} animationType="fade" transparent onRequestClose={() => setSelectedPortfolioPost(null)}><View style={styles.portfolioModalBackdrop}><View style={styles.portfolioModal}><TouchableOpacity onPress={()=>setSelectedPortfolioPost(null)} style={styles.portfolioModalClose}><Text style={styles.portfolioModalCloseText}>×</Text></TouchableOpacity>{selectedPortfolioPost && <ScrollView contentContainerStyle={styles.portfolioModalContent}>{selectedPortfolioPost.kind === "video" ? <View style={[styles.videoTile,styles.portfolioFullMedia]}><Text style={styles.videoIcon}>▶</Text><Text style={styles.videoLabel}>ВИДЕО РАБОТА</Text></View> : <Image source={{uri:selectedPortfolioPost.uri}} style={styles.portfolioFullMedia} resizeMode="contain" />}<Text style={styles.sectionTitle}>{selectedPortfolioPost.kind === "video" ? "Видео работа" : "Работа мастера"}</Text>{!!selectedPortfolioPost.caption && <Text style={styles.body}>{selectedPortfolioPost.caption}</Text>}</ScrollView>}</View></View></Modal>
       <Modal visible={!!selectedMaster} animationType="slide" transparent onRequestClose={() => setSelectedMaster(null)}><View style={styles.modalBackdrop}><View style={styles.cityModal}><ScrollView keyboardShouldPersistTaps="handled">{selectedMaster && <><Text style={styles.pageTitle}>{selectedMaster.name}</Text>{role === "client" && <Button title="Пожаловаться на аккаунт" secondary onPress={() => setReportVisible(true)} />}{selectedMaster.promoted && <Text style={{color:burgundy,backgroundColor:"#F5E9EC",padding:7,borderRadius:8,alignSelf:"flex-start",fontSize:9,fontWeight:"800"}}>{selectedMaster.promotionPlan === "top" ? "★ В ТОПЕ ГОРОДА" : "✦ РЕКОМЕНДОВАННЫЙ МАСТЕР"}</Text>}<Text style={styles.small}>{selectedMaster.city}</Text><Text style={styles.stars}>{selectedMaster.rating === "—" ? "Пока без оценок" : "★ "+selectedMaster.rating} · {selectedMaster.reviews}</Text><Text style={styles.sectionTitle}>О мастере</Text><Text style={styles.body}>{selectedMaster.bio || "Мастер пока не добавил описание."}</Text><Text style={styles.sectionTitle}>Услуги</Text><Text style={styles.body}>{selectedMaster.work}</Text><Text style={styles.sectionTitle}>Отзывы клиентов</Text>{masterReviews.length ? masterReviews.map(r => <View key={r.id} style={styles.review}><Text style={styles.stars}>{"★".repeat(r.rating)}{"☆".repeat(5-r.rating)}</Text><Text style={styles.small}>{r.body || "Клиент оставил оценку без комментария."}</Text>{!!r.photo_path && <Image source={{uri:supabase.storage.from("hime-review-photos").getPublicUrl(r.photo_path).data.publicUrl}} style={{width:160,height:160,borderRadius:12,marginTop:8}} resizeMode="cover"/>}<Text style={styles.small}>{new Date(r.created_at).toLocaleDateString("ru-RU")}</Text></View>) : <Text style={styles.small}>Подтверждённых отзывов пока нет. Здесь будут отображаться только отзывы, привязанные к завершённым записям.</Text>}{role === "client" && <><Text style={styles.sectionTitle}>Не нашла удобное время?</Text><Text style={styles.small}>Оставь желаемую дату — при отмене записи подходящие клиенты получат уведомление.</Text><TextInput value={waitlistDate} onChangeText={setWaitlistDate} placeholder="Дата: ГГГГ-ММ-ДД" style={styles.input}/><View style={styles.row}><TextInput value={waitlistFrom} onChangeText={setWaitlistFrom} placeholder="С 10:00" style={[styles.input,{flex:1}]}/><TextInput value={waitlistTo} onChangeText={setWaitlistTo} placeholder="До 18:00" style={[styles.input,{flex:1}]}/></View><TextInput value={waitlistNote} onChangeText={setWaitlistNote} placeholder="Комментарий (необязательно)" style={styles.input}/><Button title="Встать в лист ожидания" secondary onPress={() => { void joinWaitlist(); }}/><Text style={styles.sectionTitle}>Выбери услугу</Text>{bookingServices.length ? <View style={styles.chips}>{bookingServices.map(service=><TouchableOpacity key={service.id} onPress={()=>{setSelectedBookingService(service);setSelectedBookingSlot("");}} style={[styles.chip,selectedBookingService?.id===service.id&&styles.chipActive]}><Text style={[styles.chipText,selectedBookingService?.id===service.id&&styles.chipTextActive]}>{service.title} · {service.price ? service.price+" ₽" : "цена уточняется"} · {service.duration_minutes} мин</Text></TouchableOpacity>)}</View> : <Text style={styles.small}>У мастера пока нет опубликованных услуг для онлайн-записи.</Text>}{!!selectedBookingService&&<><Text style={styles.sectionTitle}>Свободное время · ближайшие 14 дней</Text><Text style={styles.small}>Длительность: {selectedBookingService.duration_minutes} минут. Учитываются рабочие часы, перерывы, выходные и занятые записи.</Text>{bookingDays.length ? bookingDays.map(day=><View key={day.date} style={{marginTop:12}}><Text style={styles.cardTitle}>{day.label}</Text><View style={styles.chips}>{day.slots.map(slot=><TouchableOpacity key={slot.iso} onPress={()=>setSelectedBookingSlot(slot.iso)} style={[styles.chip,selectedBookingSlot===slot.iso&&styles.chipActive]}><Text style={[styles.chipText,selectedBookingSlot===slot.iso&&styles.chipTextActive]}>{slot.label}</Text></TouchableOpacity>)}</View></View>) : <Text style={styles.small}>Свободных интервалов нет или мастер ещё не настроил рабочий график.</Text>}{!!selectedBookingSlot&&<Text style={styles.stars}>Выбрано: {new Date(selectedBookingSlot).toLocaleString("ru-RU")}</Text>}<TextInput value={bookingNote} onChangeText={setBookingNote} placeholder="Комментарий к записи (необязательно)" style={[styles.input,styles.multiline]} multiline/><Button title="Отправить заявку на выбранное время" onPress={() => { void createBooking(); }}/></>}</>}</>}</ScrollView><Button title="Закрыть профиль" secondary onPress={() => setSelectedMaster(null)}/></View></View></Modal>
@@ -488,9 +473,6 @@ function AnimeMascot() {
   );
 }
 
-function DesignCard({ item, index }: { item: typeof designs[number]; index: number }) {
-  return <View style={styles.designCard}><View style={[styles.designVisual, index % 2 === 0 ? styles.visualDark : styles.visualLight]}><Text style={styles.visualMark}>{item.mark}</Text><Text style={styles.visualLabel}>HIME NAIL DESIGN</Text></View><View style={styles.designInfo}><Text style={styles.tag}>{item.tag}</Text><Text style={styles.cardTitle}>{item.title}</Text><Text style={styles.small}>{item.detail}</Text></View></View>;
-}
 function MasterCard({ item, onPress, saved = false, onToggleSaved }: { item: typeof masters[number]; onPress: () => void; saved?: boolean; onToggleSaved?: () => void }) {
   const avatar = item.avatar_path ? supabase.storage.from("hime-portfolio").getPublicUrl(item.avatar_path).data.publicUrl : null;
   return <View style={styles.masterCard}>{item.promoted && <Text style={{color:burgundy,backgroundColor:"#F5E9EC",padding:7,borderRadius:8,alignSelf:"flex-start",fontSize:9,fontWeight:"800",marginBottom:8}}>{item.promotionPlan === "top" ? "★ В ТОПЕ ГОРОДА" : "✦ РЕКОМЕНДОВАННЫЙ МАСТЕР"}</Text>}<View style={styles.masterRow}>{avatar ? <Image source={{uri:avatar}} style={styles.profileImage} /> : <PhotoPlaceholder />}<View style={{ flex: 1 }}><Text style={styles.cardTitle}>{item.name}</Text><Text style={styles.small}>{item.city}</Text><Text style={styles.stars}>{item.rating === "—" ? "Без оценок" : "★ "+item.rating} <Text style={styles.small}>· {item.reviews}</Text></Text></View></View><Text style={styles.small}>{item.work}</Text><Button title="Посмотреть профиль и отзывы" secondary onPress={onPress} />{onToggleSaved && <Button title={saved ? "♥ В избранном · Убрать" : "♡ В избранное"} secondary onPress={onToggleSaved} />}</View>;
