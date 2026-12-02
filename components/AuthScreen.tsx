@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Alert, Animated, Easing, KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import * as Linking from "expo-linking";
 import { supabase } from "../lib/supabase";
+import PremiumIcon from "./PremiumIcon";
 
 type Mode = "login" | "signup" | "forgot" | "recovery";
 
@@ -114,7 +115,7 @@ export default function AuthScreen() {
         <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
           <Text style={s.brand}>HIME <Text style={s.accent}>STUDIO</Text></Text>
           <Text style={s.kicker}>BEAUTY · NAIL COMMUNITY</Text>
-          <View style={s.ornament}><Text style={s.flower}>✿</Text></View>
+          <View style={s.ornament}><Text style={s.ornamentWord}>HIME</Text><PremiumIcon name="sparkle" size={31} color="#D7A6B6" /></View>
           <Animated.View style={{ opacity: fade, transform: [{ translateY: slide }] }}>
             <Text style={s.heading}>{heading}</Text>
             <Text style={s.description}>{description}</Text>
@@ -154,7 +155,7 @@ const s = StyleSheet.create({
   accent: { color: "#651D32" },
   kicker: { color: "#D7A6B6", letterSpacing: 3, fontSize: 9, fontWeight: "800", marginTop: 9 },
   ornament: { height: 112, borderRadius: 16, backgroundColor: "#211319", alignItems: "center", justifyContent: "center", marginTop: 28, marginBottom: 26 },
-  flower: { color: "#D7A6B6", fontSize: 58, fontFamily: "Georgia" },
+  flower: { color: "#D7A6B6", fontSize: 58, fontFamily: "Georgia" }, ornamentWord: { color: "#D7A6B6", fontSize: 24, letterSpacing: 8, fontFamily: "Georgia", marginBottom: 8 },
   heading: { color: "#F5EDF0", fontSize: 29, fontWeight: "700" },
   description: { color: "#A89AA0", fontSize: 13, lineHeight: 19, marginTop: 7, marginBottom: 20 },
   field: { marginBottom: 13 },
