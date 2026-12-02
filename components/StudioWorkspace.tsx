@@ -154,20 +154,35 @@ export default function StudioWorkspace({ role, city, fullName }: { role: Role; 
   };
 
   const updateBooking = async (id: string, status: string) => {
-    const { error } = await supabase.from("bookings").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
-    if (error) Alert.alert("Не удалось обновить запись", error.message);
-    else void load();
+    const booking = rows.find(item => item.id === id);
+    if (!booking) return Alert.alert("Запись не найдена", "Обнови список и попробуй ещё раз.");
+    const allowed = status === "cancelled" && ["pending", "confirmed"].includes(booking.status)
+      || status === "confirmed" && role === "master" && booking.status === "pending"
+      || status === "completed" && role === "master" && booking.status === "confirmed";
+    if (!allowed) return Alert.alert("Действие недоступно", "Статус записи уже изменился или у тебя нет прав.");
+    const title = status === "cancelled" ? "Отменить запись?" : status === "confirmed" ? "Подтвердить запись?" : "Завершить визит?";
+    const message = status === "cancelled" ? "Вторая сторона получит уведомление об отмене." : status === "confirmed" ? "Клиент получит подтверждение." : "Клиент получит приглашение оставить отзыв.";
+    Alert.alert(title, message, [
+      { text: "Назад", style: "cancel" },
+      { text: "Подтвердить", style: status === "cancelled" ? "destructive" : "default", onPress: async () => {
+        const { error } = await supabase.from("bookings").update({ status, updated_at: new Date().toISOString() }).eq("id", id).eq("status", booking.status);
+        if (error) Alert.alert("Не удалось обновить запись", error.code === "23P01" ? "Это время уже занято. Выбери другой интервал." : error.message);
+        else { Alert.alert("Готово", status === "cancelled" ? "Запись отменена." : status === "confirmed" ? "Запись подтверждена." : "Визит завершён."); void load(); }
+      } },
+    ]);
   };
 
   const rescheduleBooking = async (booking: any) => {
-    if (!bookingDate.trim()) return Alert.alert("Нужна дата", "Введи новую дату и время в формате 2026-11-25T15:00:00+03:00.");
+    if (booking.status !== "confirmed") return Alert.alert("Перенос недоступен", "Перенести можно только подтверждённую запись.");
+    if (!bookingDate.trim()) return Alert.alert("Нужна дата", "Введи дату и время в формате 2026-12-10T15:00:00+03:00.");
     const next = new Date(bookingDate);
-    if (Number.isNaN(next.getTime())) return Alert.alert("Неверная дата", "Проверь формат даты и времени.");
+    if (Number.isNaN(next.getTime()) || next.getTime() <= Date.now()) return Alert.alert("Неверная дата", "Укажи корректное время в будущем.");
     const oldStart = new Date(booking.starts_at).getTime();
     const oldEnd = booking.ends_at ? new Date(booking.ends_at).getTime() : oldStart + 60 * 60000;
     const duration = Math.max(15 * 60000, oldEnd - oldStart);
-    const { error } = await supabase.from("bookings").update({ starts_at: next.toISOString(), ends_at: new Date(next.getTime() + duration).toISOString(), updated_at: new Date().toISOString() }).eq("id", booking.id);
-    if (error) Alert.alert("Не удалось перенести запись", error.message); else { setBookingDate(""); Alert.alert("Запись перенесена", "Новое время сохранено."); void load(); }
+    const { error } = await supabase.from("bookings").update({ starts_at: next.toISOString(), ends_at: new Date(next.getTime() + duration).toISOString(), updated_at: new Date().toISOString() }).eq("id", booking.id).eq("status", "confirmed");
+    if (error) Alert.alert("Не удалось перенести запись", error.code === "23P01" ? "Это время уже занято. Выбери другой интервал." : error.message);
+    else { setBookingDate(""); Alert.alert("Запись перенесена", "Клиент и мастер получат уведомление о новом времени."); void load(); }
   };
 
   const pickReviewPhoto = async () => {
@@ -259,8 +274,33 @@ export default function StudioWorkspace({ role, city, fullName }: { role: Role; 
         {!tasks.length && <Text style={s.note}>Задач пока нет.</Text>}
       </>}
       {screen === "bookings" && <>
-        <Text style={s.title}>{role === "master" ? "Записи клиентов" : "История записей"}</Text><Text style={s.note}>Заявки, подтверждения, переносы и отмены.</Text>
-        {rows.map(b => <View key={b.id} style={s.card}><Text style={s.cardTitle}>{new Date(b.starts_at).toLocaleString()}</Text><Text style={s.note}>Статус: {b.status}</Text>{b.client_note && <Text style={s.note}>{b.client_note}</Text>}{role === "master" && <View style={s.row}><Action title="Подтвердить" secondary onPress={() => void updateBooking(b.id,"confirmed")}/><Action title="Завершить" secondary onPress={() => void updateBooking(b.id,"completed")}/><Action title="Отменить" secondary onPress={() => void updateBooking(b.id,"cancelled")}/></View>}{b.status === "confirmed" && <><Field value={bookingDate} onChangeText={setBookingDate} placeholder="Перенос: 2026-11-25T15:00:00+03:00"/><Action title="Перенести запись" secondary onPress={() => void rescheduleBooking(b)}/></>}{role === "client" && b.status === "confirmed" && <Action title="Отменить запись" secondary onPress={() => void updateBooking(b.id,"cancelled")}/ >}{role === "client" && b.status === "completed" && <><Field value={reviewRating} onChangeText={setReviewRating} placeholder="Оценка 1–5"/><Field value={reviewText} onChangeText={setReviewText} placeholder="Твой отзыв"/><Action title={reviewPhoto ? "Фото прикреплено ✓" : "Добавить фото результата"} secondary onPress={() => void pickReviewPhoto()}/>{!!reviewPhoto && <Image source={{uri:reviewPhoto}} style={{width:96,height:96,borderRadius:10}}/>}<Action title="Оставить отзыв" onPress={() => void submitReview(b)}/></>}</View>)}
+        <Text style={s.title}>{role === "master" ? "Записи клиентов" : "История записей"}</Text>
+        <Text style={s.note}>Заявки, подтверждения, переносы и отмены. Обновления статуса сопровождаются уведомлениями.</Text>
+        {rows.map(b => <View key={b.id} style={s.card}>
+          <Text style={s.cardTitle}>{new Date(b.starts_at).toLocaleString("ru-RU")}</Text>
+          <Text style={s.note}>Статус: {b.status === "pending" ? "Ожидает подтверждения" : b.status === "confirmed" ? "Подтверждена" : b.status === "completed" ? "Завершена" : b.status === "cancelled" ? "Отменена" : b.status}</Text>
+          {b.client_note && <Text style={s.note}>{b.client_note}</Text>}
+          {role === "master" && b.status === "pending" && <View style={s.row}>
+            <Action title="Подтвердить" onPress={() => void updateBooking(b.id,"confirmed")}/>
+            <Action title="Отменить" secondary onPress={() => void updateBooking(b.id,"cancelled")}/>
+          </View>}
+          {role === "master" && b.status === "confirmed" && <View style={s.row}>
+            <Action title="Завершить визит" onPress={() => void updateBooking(b.id,"completed")}/>
+            <Action title="Отменить" secondary onPress={() => void updateBooking(b.id,"cancelled")}/>
+          </View>}
+          {b.status === "confirmed" && <>
+            <Field value={bookingDate} onChangeText={setBookingDate} placeholder="Перенос: ГГГГ-ММ-ДДTЧЧ:ММ"/>
+            <Action title="Перенести запись" secondary onPress={() => void rescheduleBooking(b)}/>
+          </>}
+          {role === "client" && ["pending","confirmed"].includes(b.status) && <Action title="Отменить запись" secondary onPress={() => void updateBooking(b.id,"cancelled")}/>}
+          {role === "client" && b.status === "completed" && <>
+            <Field value={reviewRating} onChangeText={setReviewRating} placeholder="Оценка 1–5"/>
+            <Field value={reviewText} onChangeText={setReviewText} placeholder="Твой отзыв"/>
+            <Action title={reviewPhoto ? "Фото прикреплено ✓" : "Добавить фото результата"} secondary onPress={() => void pickReviewPhoto()}/>
+            {!!reviewPhoto && <Image source={{uri:reviewPhoto}} style={{width:96,height:96,borderRadius:10}}/>}
+            <Action title="Оставить отзыв" onPress={() => void submitReview(b)}/>
+          </>}
+        </View>)}
         {!rows.length && <Text style={s.note}>Записей пока нет. Они появятся здесь после оформления через каталог мастеров.</Text>}
       </>}
       {screen === "favorites" && role === "client" && <>
