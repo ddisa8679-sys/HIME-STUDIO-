@@ -229,8 +229,10 @@ export default function App() {
       if (!alive) return;
       if (data.session) {
         setSignedIn(true);
-        const { data: profile } = await supabase.from("profiles").select("role, full_name, city_id").eq("user_id", data.session.user.id).maybeSingle();
-        const { data: adminMembership } = await supabase.from("hime_admins").select("user_id").eq("user_id", data.session.user.id).maybeSingle();
+        const [{ data: profile }, { data: adminMembership }] = await Promise.all([
+          supabase.from("profiles").select("role, full_name, city_id").eq("user_id", data.session.user.id).maybeSingle(),
+          supabase.from("hime_admins").select("user_id").eq("user_id", data.session.user.id).maybeSingle(),
+        ]);
         if (alive) setIsAdmin(!!adminMembership);
         if (alive && (profile?.role === "client" || profile?.role === "master")) setRole(profile.role);
         if (alive && profile?.full_name) { setProfileName(profile.full_name); setMasterName(profile.full_name); }
@@ -240,15 +242,25 @@ export default function App() {
     };
     void restore();
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      // Keep this callback synchronous. Calling Supabase methods from inside
+      // onAuthStateChange can deadlock the auth lock and leave sign-in spinning.
       if (event !== "PASSWORD_RECOVERY") setSignedIn(!!session);
       if (!session) { setRole(null); setIsAdmin(false); setProfileName(""); }
       else if (event === "SIGNED_IN") {
-        void supabase.from("hime_admins").select("user_id").eq("user_id", session.user.id).maybeSingle().then(({ data }) => setIsAdmin(!!data));
-        void supabase.from("profiles").select("role, full_name, city_id").eq("user_id", session.user.id).maybeSingle().then(({ data: profile }) => {
-          if (profile?.full_name) { setProfileName(profile.full_name); setMasterName(profile.full_name); }
-          if (profile?.city_id) setCityId(profile.city_id);
-          if (profile?.role === "client" || profile?.role === "master") setRole(profile.role);
-        });
+        // Defer profile/admin requests until the auth callback has returned.
+        setTimeout(() => {
+          void (async () => {
+            const [{ data: adminMembership }, { data: profile }] = await Promise.all([
+              supabase.from("hime_admins").select("user_id").eq("user_id", session.user.id).maybeSingle(),
+              supabase.from("profiles").select("role, full_name, city_id").eq("user_id", session.user.id).maybeSingle(),
+            ]);
+            if (!alive) return;
+            setIsAdmin(!!adminMembership);
+            if (profile?.full_name) { setProfileName(profile.full_name); setMasterName(profile.full_name); }
+            if (profile?.city_id) setCityId(profile.city_id);
+            if (profile?.role === "client" || profile?.role === "master") setRole(profile.role);
+          })();
+        }, 0);
       }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
