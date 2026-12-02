@@ -173,14 +173,16 @@ export default function StudioWorkspace({ role, city, fullName }: { role: Role; 
   };
 
   const rescheduleBooking = async (booking: any) => {
-    if (!bookingDate.trim()) return Alert.alert("Нужна дата", "Введи новую дату и время в формате 2026-11-25T15:00:00+03:00.");
+    if (booking.status !== "confirmed") return Alert.alert("Перенос недоступен", "Перенести можно только подтверждённую запись.");
+    if (!bookingDate.trim()) return Alert.alert("Нужна дата", "Введи дату и время в формате 2026-12-10T15:00:00+03:00.");
     const next = new Date(bookingDate);
-    if (Number.isNaN(next.getTime())) return Alert.alert("Неверная дата", "Проверь формат даты и времени.");
+    if (Number.isNaN(next.getTime()) || next.getTime() <= Date.now()) return Alert.alert("Неверная дата", "Укажи корректное время в будущем.");
     const oldStart = new Date(booking.starts_at).getTime();
     const oldEnd = booking.ends_at ? new Date(booking.ends_at).getTime() : oldStart + 60 * 60000;
     const duration = Math.max(15 * 60000, oldEnd - oldStart);
-    const { error } = await supabase.from("bookings").update({ starts_at: next.toISOString(), ends_at: new Date(next.getTime() + duration).toISOString(), updated_at: new Date().toISOString() }).eq("id", booking.id);
-    if (error) Alert.alert("Не удалось перенести запись", error.message); else { setBookingDate(""); Alert.alert("Запись перенесена", "Новое время сохранено."); void load(); }
+    const { error } = await supabase.from("bookings").update({ starts_at: next.toISOString(), ends_at: new Date(next.getTime() + duration).toISOString(), updated_at: new Date().toISOString() }).eq("id", booking.id).eq("status", "confirmed");
+    if (error) Alert.alert("Не удалось перенести запись", error.code === "23P01" ? "Это время уже занято. Выбери другой интервал." : error.message);
+    else { setBookingDate(""); Alert.alert("Запись перенесена", "Клиент и мастер получат уведомление о новом времени."); void load(); }
   };
 
   const pickReviewPhoto = async () => {
