@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Alert, Animated, Easing, KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import * as Linking from "expo-linking";
 import { supabase } from "../lib/supabase";
+import PremiumIcon from "./PremiumIcon";
 
 type Mode = "login" | "signup" | "forgot" | "recovery";
 
@@ -114,7 +115,7 @@ export default function AuthScreen() {
         <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
           <Text style={s.brand}>HIME <Text style={s.accent}>STUDIO</Text></Text>
           <Text style={s.kicker}>BEAUTY · NAIL COMMUNITY</Text>
-          <View style={s.ornament}><Text style={s.flower}>✿</Text></View>
+          <View style={s.ornament}><Text style={s.ornamentWord}>HIME</Text><PremiumIcon name="sparkle" size={31} color="#D7A6B6" /></View>
           <Animated.View style={{ opacity: fade, transform: [{ translateY: slide }] }}>
             <Text style={s.heading}>{heading}</Text>
             <Text style={s.description}>{description}</Text>
@@ -148,24 +149,24 @@ function Field(props: any) {
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#FAF7F6" },
+  safe: { flex: 1, backgroundColor: "#090709" },
   container: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 26, paddingVertical: 34 },
-  brand: { fontSize: 23, letterSpacing: 5, fontWeight: "800", color: "#171316" },
+  brand: { fontSize: 23, letterSpacing: 5, fontWeight: "800", color: "#F5EDF0" },
   accent: { color: "#651D32" },
-  kicker: { color: "#8D6874", letterSpacing: 3, fontSize: 9, fontWeight: "800", marginTop: 9 },
-  ornament: { height: 112, borderRadius: 16, backgroundColor: "#F0E5E7", alignItems: "center", justifyContent: "center", marginTop: 28, marginBottom: 26 },
-  flower: { color: "#651D32", fontSize: 58 },
-  heading: { color: "#171316", fontSize: 29, fontWeight: "700" },
-  description: { color: "#8D8186", fontSize: 13, lineHeight: 19, marginTop: 7, marginBottom: 20 },
+  kicker: { color: "#D7A6B6", letterSpacing: 3, fontSize: 9, fontWeight: "800", marginTop: 9 },
+  ornament: { height: 112, borderRadius: 16, backgroundColor: "#211319", alignItems: "center", justifyContent: "center", marginTop: 28, marginBottom: 26 },
+  flower: { color: "#D7A6B6", fontSize: 58, fontFamily: "Georgia" }, ornamentWord: { color: "#D7A6B6", fontSize: 24, letterSpacing: 8, fontFamily: "Georgia", marginBottom: 8 },
+  heading: { color: "#F5EDF0", fontSize: 29, fontWeight: "700" },
+  description: { color: "#A89AA0", fontSize: 13, lineHeight: 19, marginTop: 7, marginBottom: 20 },
   field: { marginBottom: 13 },
-  label: { color: "#3A3034", fontWeight: "700", fontSize: 11, marginBottom: 7 },
-  input: { backgroundColor: "#FFF", borderWidth: 1, borderColor: "#E9DFE1", borderRadius: 11, paddingHorizontal: 14, paddingVertical: 14, fontSize: 14, color: "#171316" },
-  primary: { backgroundColor: "#651D32", borderRadius: 12, padding: 16, alignItems: "center", marginTop: 7 },
+  label: { color: "#E5D7DC", fontWeight: "700", fontSize: 11, marginBottom: 7 },
+  input: { backgroundColor: "#151014", borderWidth: 1, borderColor: "#34212A", borderRadius: 11, paddingHorizontal: 14, paddingVertical: 14, fontSize: 14, color: "#F5EDF0" },
+  primary: { backgroundColor: "#7A263F", borderRadius: 12, padding: 16, alignItems: "center", marginTop: 7, borderWidth: 1, borderColor: "#A85A70" },
   primaryText: { color: "#FFF", fontSize: 14, fontWeight: "700" },
   linkButton: { alignItems: "center", padding: 13 },
   link: { color: "#651D32", fontWeight: "700", fontSize: 12 },
   bottom: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: 20 },
-  bottomText: { color: "#8D8186", fontSize: 12 },
-  notice: { color: "#651D32", backgroundColor: "#F0E5E7", padding: 12, borderRadius: 9, fontSize: 12, lineHeight: 18, marginBottom: 10 },
-  foot: { textAlign: "center", color: "#A99BA0", fontSize: 9, letterSpacing: 1, marginTop: 30 },
+  bottomText: { color: "#A89AA0", fontSize: 12 },
+  notice: { color: "#651D32", backgroundColor: "#211319", padding: 12, borderRadius: 9, fontSize: 12, lineHeight: 18, marginBottom: 10 },
+  foot: { textAlign: "center", color: "#7F6D75", fontSize: 9, letterSpacing: 1, marginTop: 30 },
 });
