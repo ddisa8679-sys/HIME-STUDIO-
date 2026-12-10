@@ -98,6 +98,6 @@ Deno.serve(async (req: Request) => {
     if (typeof reply !== "string" || !reply.trim()) return json({ error: "AI-провайдер вернул пустой ответ." }, 502);
     return json({ reply: reply.trim(), model: providerModel });
   } catch (error) {
-    return json({ error: error?.name === "AbortError" ? "AI-сервис не ответил вовремя." : "Не удалось связаться с AI-провайдером." }, 502);
+    return json({ error: error instanceof DOMException && error.name === "AbortError" ? "AI-сервис не ответил вовремя." : "Не удалось связаться с AI-провайдером." }, 502);
   } finally { clearTimeout(timeout); }
 });
