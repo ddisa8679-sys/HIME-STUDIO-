@@ -8,7 +8,7 @@ import PremiumIcon from "./PremiumIcon";
 type Role = "client" | "master";
 type ModuleId = "assistant" | "nail-advisor" | "smart-booking" | "master" | "photo-studio";
 type Message = { role: "user" | "assistant"; content: string };
-type MasterRow = { user_id: string; display_name: string; bio: string | null; avatar_path: string | null; services: string[] };
+type MasterRow = { user_id: string; display_name: string; bio: string | null; avatar_path: string | null; services: string[]; city: string };
 
 const modules: { id: ModuleId; title: string; subtitle: string; description: string; icon: "sparkle" | "calendar" | "briefcase" | "user"; roles: Role[] }[] = [
   { id: "nail-advisor", title: "AI NAIL ADVISOR", subtitle: "Подбор твоего стиля", description: "Форма, длина, оттенки и идеи дизайна.", icon: "sparkle", roles: ["client", "master"] },
@@ -51,6 +51,8 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
   const [loadingDay, setLoadingDay] = useState(false);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoCaption, setPhotoCaption] = useState("");
+  const [photoDetails, setPhotoDetails] = useState("");
+  const [photoMime, setPhotoMime] = useState("image/jpeg");
   const [photoBusy, setPhotoBusy] = useState(false);
 
   const callAI = useCallback(async (assistant: string, text: string, history: Message[] = [], context: Record<string, unknown> = {}) => {
@@ -58,8 +60,11 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
       body: { assistant, prompt: text, history: history.slice(-8), context },
     });
     if (error) {
-      const message = (data as any)?.error || error.message || "Не удалось связаться с AI-сервисом.";
-      throw new Error(message);
+      let responseMessage = (data as any)?.error;
+      if (!responseMessage && (error as any).context?.json) {
+        try { responseMessage = (await (error as any).context.json())?.error; } catch {}
+      }
+      throw new Error(responseMessage || error.message || "Не удалось связаться с AI-сервисом.");
     }
     if (!data?.reply || typeof data.reply !== "string") throw new Error(data?.error || "AI-сервис вернул пустой ответ.");
     return data.reply as string;
@@ -73,7 +78,7 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
     setPrompt("");
     setBusy(true);
     try {
-      const reply = await callAI("assistant", text, next);
+      const reply = await callAI("assistant", text, messages);
       setMessages([...next, { role: "assistant", content: reply }]);
     } catch (error: any) {
       setMessages([...next, { role: "assistant", content: error?.message?.includes("AI_PROVIDER_API_KEY") ? "ИИ-модель ещё не подключена. Интерфейс готов, но серверный ключ провайдера пока не настроен." : "Сервис временно недоступен. Проверь подключение и попробуй позже." }]);
@@ -93,10 +98,17 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
     const { data, error } = await supabase.from("master_profiles").select("user_id,display_name,bio,avatar_path").eq("is_visible", true).limit(30);
     if (error) { Alert.alert("Каталог временно недоступен", error.message); setMasters([]); setLoadingMasters(false); return; }
     const ids = (data || []).map(x => x.user_id);
-    const { data: services } = ids.length ? await supabase.from("master_services").select("master_id,title").in("master_id", ids).eq("is_active", true) : { data: [] as any[] };
+    const [{ data: services }, { data: profiles }] = await Promise.all([
+      ids.length ? supabase.from("master_services").select("master_id,title").in("master_id", ids).eq("is_active", true) : Promise.resolve({ data: [] as any[] }),
+      ids.length ? supabase.from("profiles").select("user_id,city_id").in("user_id", ids) : Promise.resolve({ data: [] as any[] }),
+    ]);
+    const cityIds = [...new Set((profiles || []).map(x => x.city_id).filter(Boolean))];
+    const { data: cityRows } = cityIds.length ? await supabase.from("cities").select("id,name").in("id", cityIds) : { data: [] as any[] };
     const byMaster = new Map<string, string[]>();
     (services || []).forEach(x => byMaster.set(x.master_id, [...(byMaster.get(x.master_id) || []), x.title]));
-    setMasters((data || []).map(x => ({ ...x, display_name: x.display_name || "Мастер HIME", services: byMaster.get(x.user_id) || [] })));
+    const cityById = new Map((cityRows || []).map(x => [x.id, x.name]));
+    const cityByMaster = new Map((profiles || []).map(x => [x.user_id, cityById.get(x.city_id) || ""]));
+    setMasters((data || []).map(x => ({ ...x, display_name: x.display_name || "Мастер HIME", services: byMaster.get(x.user_id) || [], city: cityByMaster.get(x.user_id) || "" })));
     setLoadingMasters(false);
   }, []);
 
@@ -132,13 +144,13 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { Alert.alert("Нужен доступ к фото", "Разреши доступ к галерее в настройках телефона."); return; }
     const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, aspect: [4, 5], quality: 0.9 });
-    if (!picked.canceled && picked.assets?.[0]) { setPhotoUri(picked.assets[0].uri); setPhotoCaption(""); setResult(""); }
+    if (!picked.canceled && picked.assets?.[0]) { setPhotoUri(picked.assets[0].uri); setPhotoMime(picked.assets[0].mimeType || "image/jpeg"); setPhotoCaption(""); setPhotoDetails(""); setResult(""); }
   };
 
   const makeCaption = async () => {
     if (!photoUri) return Alert.alert("Сначала выбери фото", "Добавь фотографию своей работы.");
     setPhotoBusy(true);
-    try { setPhotoCaption(await callAI("photo-studio", "Напиши 3 короткие подписи для публикации фотографии маникюра. Не выдумывай детали дизайна, которых я не описал. Стиль: премиальный, без хештег-спама.", [], { note: prompt.trim() })); }
+    try { setPhotoCaption(await callAI("photo-studio", "Напиши 3 короткие подписи для публикации фотографии маникюра. Описание мастера: " + photoDetails.trim() + ". Не выдумывай детали дизайна, которых я не описал. Стиль: премиальный, без хештег-спама.", [], { note: photoDetails.trim() })); }
     catch { Alert.alert("AI Photo Studio", "Генерация подписи недоступна: серверный AI пока не подключён."); }
     finally { setPhotoBusy(false); }
   };
@@ -151,14 +163,15 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
     try {
       const response = await fetch(photoUri);
       const blob = await response.blob();
-      const path = auth.user.id + "/portfolio-" + Date.now() + ".jpg";
-      const { error: uploadError } = await supabase.storage.from("hime-portfolio").upload(path, blob, { contentType: "image/jpeg" });
+      const extension = photoMime.split("/")[1]?.replace("jpeg", "jpg") || "jpg";
+      const path = auth.user.id + "/portfolio-" + Date.now() + "." + extension;
+      const { error: uploadError } = await supabase.storage.from("hime-portfolio").upload(path, blob, { contentType: photoMime });
       if (uploadError) throw uploadError;
       const { data: prefs } = await supabase.from("user_preferences").select("is_portfolio_public").eq("user_id", auth.user.id).maybeSingle();
       const { error: insertError } = await supabase.from("portfolio_items").insert({ master_id: auth.user.id, media_path: path, media_type: "image", caption: photoCaption.trim(), is_public: prefs?.is_portfolio_public !== false });
       if (insertError) { await supabase.storage.from("hime-portfolio").remove([path]); throw insertError; }
       Alert.alert("Фото опубликовано", "Работа добавлена в твоё портфолио HIME STUDIO.");
-      setPhotoUri(null); setPhotoCaption("");
+      setPhotoUri(null); setPhotoCaption(""); setPhotoDetails("");
     } catch (error: any) { Alert.alert("Не удалось опубликовать фото", error?.message || "Попробуй ещё раз."); }
     finally { setPhotoBusy(false); }
   };
@@ -200,7 +213,7 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
             <Text style={s.label}>ГОРОД</Text><TextInput value={city} onChangeText={setCity} placeholder="Введи город" placeholderTextColor="#9B8B91" style={s.input}/>
             <Text style={s.label}>УСЛУГА</Text><View style={s.chips}>{["Маникюр","Покрытие","Укрепление","Педикюр","Дизайн"].map(x=><Chip key={x} title={x} active={service===x} onPress={()=>setService(x)}/>)}</View>
             <View style={s.sectionHead}><Text style={s.sectionTitle}>МАСТЕРА HIME</Text><Text style={s.small}>{masters.length} профилей</Text></View>
-            {loadingMasters ? <ActivityIndicator color={palette.gold}/> : masters.filter(m=>(!city.trim() || (m as any).city?.toLowerCase().includes(city.trim().toLowerCase()) || !city.trim())).map(m=><View key={m.user_id} style={s.masterCard}><Text style={s.masterName}>{m.display_name}</Text><Text style={s.small}>{m.services.length ? m.services.join(" · ") : "Услуги уточняются"}</Text>{!!m.bio && <Text style={s.small}>{m.bio}</Text>}</View>)}
+            {loadingMasters ? <ActivityIndicator color={palette.gold}/> : masters.filter(m=>(!city.trim() || m.city.toLowerCase().includes(city.trim().toLowerCase()))).map(m=><View key={m.user_id} style={s.masterCard}><Text style={s.masterName}>{m.display_name}</Text><Text style={s.small}>{m.services.length ? m.services.join(" · ") : "Услуги уточняются"}</Text>{!!m.bio && <Text style={s.small}>{m.bio}</Text>}</View>)}
             {!loadingMasters && masters.length===0 && <Text style={s.small}>Пока нет опубликованных мастеров. Каталог обновится после появления профилей.</Text>}
             <Action title="Открыть каталог и выбрать время" onPress={onNavigateToMasters}/>
             <Text style={s.disclaimer}>Свободное время подтверждается в календаре мастера. HIME не создаёт запись без твоего подтверждения.</Text>
@@ -221,6 +234,7 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
             <TouchableOpacity onPress={()=>{void choosePhoto();}} style={s.uploadArea}>
               {photoUri ? <Image source={{uri:photoUri}} style={s.photoPreview} resizeMode="cover"/> : <><PremiumIcon name="sparkle" size={34} color={palette.gold}/><Text style={s.uploadTitle}>Добавь фото своей работы</Text><Text style={s.small}>JPG · PNG · WEBP</Text></>}
             </TouchableOpacity>
+            <Text style={s.label}>ОПИШИ ДИЗАЙН</Text><TextInput value={photoDetails} onChangeText={setPhotoDetails} placeholder="Например: молочная база, тонкий френч, жемчужный акцент" placeholderTextColor="#9B8B91" style={s.input}/>
             <Text style={s.label}>ПОДПИСЬ К РАБОТЕ</Text><TextInput value={photoCaption} onChangeText={setPhotoCaption} multiline placeholder="Добавь детали дизайна или сгенерируй подпись…" placeholderTextColor="#9B8B91" style={[s.input,s.multiline]}/>
             <Action title={photoBusy ? "Обрабатываю…" : "Сгенерировать подпись"} secondary onPress={()=>{void makeCaption();}} disabled={photoBusy || !photoUri}/>
             <Action title={photoBusy ? "Сохраняю…" : "Опубликовать в портфолио"} onPress={()=>{void publishPhoto();}} disabled={photoBusy || !photoUri}/>
