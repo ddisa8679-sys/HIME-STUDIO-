@@ -95,7 +95,7 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
 
   const loadMasters = useCallback(async () => {
     setLoadingMasters(true);
-    const { data, error } = await supabase.from("master_profiles").select("user_id,display_name,bio,avatar_path").eq("is_visible", true).limit(30);
+    const { data, error } = await supabase.from("master_profiles").select("user_id,display_name,bio,avatar_path,show_city").eq("is_visible", true).limit(30);
     if (error) { Alert.alert("Каталог временно недоступен", error.message); setMasters([]); setLoadingMasters(false); return; }
     const ids = (data || []).map(x => x.user_id);
     const [{ data: services }, { data: profiles }] = await Promise.all([
@@ -108,7 +108,7 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
     (services || []).forEach(x => byMaster.set(x.master_id, [...(byMaster.get(x.master_id) || []), x.title]));
     const cityById = new Map((cityRows || []).map(x => [x.id, x.name]));
     const cityByMaster = new Map((profiles || []).map(x => [x.user_id, cityById.get(x.city_id) || ""]));
-    setMasters((data || []).map(x => ({ ...x, display_name: x.display_name || "Мастер HIME", services: byMaster.get(x.user_id) || [], city: cityByMaster.get(x.user_id) || "" })));
+    setMasters((data || []).map(x => ({ ...x, display_name: x.display_name || "Мастер HIME", services: byMaster.get(x.user_id) || [], city: x.show_city === false ? "" : cityByMaster.get(x.user_id) || "" })));
     setLoadingMasters(false);
   }, []);
 
