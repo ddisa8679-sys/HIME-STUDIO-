@@ -142,7 +142,7 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
     const start = new Date(); start.setHours(0, 0, 0, 0);
     const end = new Date(start); end.setDate(end.getDate() + 1);
     const [{ data: bookingRows, error: bookingError }, { data: taskRows, error: taskError }] = await Promise.all([
-      supabase.from("bookings").select("id,starts_at,status,client_note").eq("master_id", auth.user.id).gte("starts_at", start.toISOString()).lt("starts_at", end.toISOString()).order("starts_at"),
+      supabase.from("bookings").select("id,starts_at,status").eq("master_id", auth.user.id).gte("starts_at", start.toISOString()).lt("starts_at", end.toISOString()).order("starts_at"),
       supabase.from("master_tasks").select("id,title,due_at,is_done").eq("master_id", auth.user.id).eq("is_done", false).order("due_at").limit(20),
     ]);
     if (bookingError) Alert.alert("Не удалось загрузить записи", bookingError.message);
@@ -157,7 +157,7 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
 
   const generateMasterPlan = async () => {
     setBusy(true); setResult("");
-    const summary = { bookings: todayBookings.map(x => ({ time: new Date(x.starts_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }), status: x.status, note: x.client_note || "" })), tasks: tasks.map(x => ({ title: x.title, due_at: x.due_at })) };
+    const summary = { bookings: todayBookings.map(x => ({ time: new Date(x.starts_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }), status: x.status })), tasks: tasks.map(x => ({ title: x.title, due_at: x.due_at })) };
     try { setResult(await callAI("master", "Составь короткий план моего рабочего дня, расставь приоритеты и предложи, где оставить время на подготовку.", [], summary)); }
     catch { setResult(masterFallback(todayBookings, tasks)); }
     finally { setBusy(false); }
@@ -245,7 +245,7 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
           {active === "master" && <>
             <View style={s.statsRow}><View style={s.stat}><Text style={s.statValue}>{todayBookings.length}</Text><Text style={s.statLabel}>ЗАПИСЕЙ СЕГОДНЯ</Text></View><View style={s.stat}><Text style={s.statValue}>{tasks.length}</Text><Text style={s.statLabel}>АКТИВНЫХ ЗАДАЧ</Text></View></View>
             <Text style={s.label}>РАСПИСАНИЕ НА СЕГОДНЯ</Text>
-            {loadingDay ? <ActivityIndicator color={palette.gold}/> : todayBookings.length ? todayBookings.map(row=><View key={row.id} style={s.masterCard}><Text style={s.masterName}>{new Date(row.starts_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})} · {row.status==="confirmed"?"Подтверждена":row.status==="pending"?"Ожидает подтверждения":row.status}</Text>{!!row.client_note && <Text style={s.small}>{row.client_note}</Text>}</View>) : <Text style={s.small}>На сегодня записей нет.</Text>}
+            {loadingDay ? <ActivityIndicator color={palette.gold}/> : todayBookings.length ? todayBookings.map(row=><View key={row.id} style={s.masterCard}><Text style={s.masterName}>{new Date(row.starts_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})} · {row.status==="confirmed"?"Подтверждена":row.status==="pending"?"Ожидает подтверждения":row.status}</Text></View>) : <Text style={s.small}>На сегодня записей нет.</Text>}
             <Text style={s.label}>МОИ ЗАДАЧИ</Text>
             {tasks.length ? tasks.map(row=><View key={row.id} style={s.masterCard}><Text style={s.masterName}>{row.title}</Text>{!!row.due_at && <Text style={s.small}>{new Date(row.due_at).toLocaleString("ru-RU")}</Text>}</View>) : <Text style={s.small}>Активных задач нет.</Text>}
             <Action title={busy ? "Составляю план…" : "Составить план дня с AI"} onPress={()=>{void generateMasterPlan();}} disabled={busy || loadingDay}/>
