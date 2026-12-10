@@ -18,6 +18,29 @@ const modules: { id: ModuleId; title: string; subtitle: string; description: str
   { id: "photo-studio", title: "AI PHOTO STUDIO", subtitle: "Портфолио мастера", description: "Подготовка фото, подписи и публикация работ.", icon: "sparkle", roles: ["master"] },
 ];
 
+function nailFallback(shape: string, length: string, color: string, occasion: string) {
+  const base = color === "Бордовый" ? "глубокий бордовый" : color === "Молочный" ? "молочно-кремовый" : color === "Нюд" ? "полупрозрачный нюд" : color.toLowerCase();
+  const detail = occasion === "Праздник" || occasion === "Свадьба" ? "тонкий жемчужный акцент" : occasion === "Отпуск" ? "микро-цветочный акцент" : "минималистичная тонкая линия";
+  return "БАЗОВАЯ ПОДБОРКА ПО ТВОИМ ПАРАМЕТРАМ\n\n1. Чистый минимализм: " + shape.toLowerCase() + ", " + length.toLowerCase() + " длина, " + base + " покрытие.\n\n2. Акцентный нюд: та же форма, мягкий градиент и " + detail + ".\n\n3. Современная классика: " + base + " база, тонкий френч и один акцентный ноготь.\n\nЭто предварительные идеи по выбранным параметрам, не ответ AI-модели.";
+}
+function masterFallback(bookings: any[], tasks: any[]) {
+  const pending = bookings.filter(x => x.status === "pending").length;
+  const confirmed = bookings.filter(x => x.status === "confirmed").length;
+  const lines = bookings.map(x => new Date(x.starts_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) + " · " + (x.status === "pending" ? "подтвердить заявку" : x.status === "confirmed" ? "подготовиться к визиту" : x.status));
+  const taskLines = tasks.map(x => "• " + x.title);
+  return "ПЛАН ПО ДАННЫМ ТВОЕГО КАБИНЕТА\n\nЗаписи: " + bookings.length + " (подтверждены: " + confirmed + ", ожидают: " + pending + ").\n\n" + (lines.length ? lines.join("\n") : "Сегодня записей нет.") + "\n\nЗадачи:\n" + (taskLines.length ? taskLines.join("\n") : "Активных задач нет.") + "\n\nЭто автоматическая сводка, не AI-генерация.";
+}
+function captionFallback(details: string) {
+  const subject = details.trim() || "маникюр с аккуратным акцентом";
+  return "1. " + subject + ". Эстетика в деталях.\n\n2. Чистая работа, точность линий и внимание к каждой детали: " + subject + ".\n\n3. " + subject + " для тех, кто ценит сдержанную красоту.\n\nЭто шаблонные подписи. AI-генерация включится после подключения модели.";
+}
+function assistantFallback(text: string, role: Role) {
+  const q = text.toLowerCase();
+  if (q.includes("запис") || q.includes("мастер") || q.includes("свободн")) return "Для подбора мастера открой Smart Booking. Он покажет опубликованные профили и переведёт в каталог, где можно проверить реальные свободные интервалы.";
+  if (q.includes("дизайн") || q.includes("цвет") || q.includes("форма") || q.includes("ногт")) return "Открой AI Nail Advisor и выбери форму, длину, палитру и повод. Я подготовлю базовые варианты, а после подключения модели появятся персональные AI-рекомендации.";
+  if (role === "master" && (q.includes("план") || q.includes("клиент") || q.includes("день"))) return "Открой AI Master. Там загружается реальное расписание и список задач на сегодня.";
+  return "Я HIME Assistant. Сейчас доступны навигация по функциям, базовые подборки, расписание и публикация фото. Для свободных AI-ответов нужен серверный ключ модели.";
+}
 const palette = {
   bg: "#090709", panel: "#171113", panel2: "#211319", line: "#38232B",
   gold: "#C2A373", cream: "#F5F0EB", muted: "#A89AA0", burgundy: "#7A263F",
@@ -81,7 +104,7 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
       const reply = await callAI("assistant", text, messages);
       setMessages([...next, { role: "assistant", content: reply }]);
     } catch (error: any) {
-      setMessages([...next, { role: "assistant", content: error?.message?.includes("AI_PROVIDER_API_KEY") ? "ИИ-модель ещё не подключена. Интерфейс готов, но серверный ключ провайдера пока не настроен." : "Сервис временно недоступен. Проверь подключение и попробуй позже." }]);
+      setMessages([...next, { role: "assistant", content: assistantFallback(text, role) }]);
     } finally { setBusy(false); }
   };
 
@@ -89,7 +112,7 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
     setBusy(true); setResult("");
     const text = "Подбери дизайн маникюра. Форма: " + shape + ". Длина: " + length + ". Палитра: " + color + ". Повод: " + occasion + ". Предложи 3 конкретных варианта, объясни сочетание и уход. Не ставь диагнозы по фото.";
     try { setResult(await callAI("nail-advisor", text, [], { shape, length, color, occasion })); }
-    catch (error: any) { setResult(error?.message?.includes("AI_PROVIDER_API_KEY") ? "ИИ-модель пока не подключена. Твои параметры сохранены на экране. После подключения сервера здесь появятся три персональных варианта." : "Не удалось получить рекомендацию. Попробуй позже."); }
+    catch { setResult(nailFallback(shape, length, color, occasion)); }
     finally { setBusy(false); }
   };
 
@@ -136,7 +159,7 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
     setBusy(true); setResult("");
     const summary = { bookings: todayBookings.map(x => ({ time: new Date(x.starts_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }), status: x.status, note: x.client_note || "" })), tasks: tasks.map(x => ({ title: x.title, due_at: x.due_at })) };
     try { setResult(await callAI("master", "Составь короткий план моего рабочего дня, расставь приоритеты и предложи, где оставить время на подготовку.", [], summary)); }
-    catch (error: any) { setResult(error?.message?.includes("AI_PROVIDER_API_KEY") ? "ИИ-модель не подключена. Ниже доступна реальная сводка из расписания. После настройки сервера появится автоматический план." : "Не удалось создать план. Проверь соединение и попробуй позже."); }
+    catch { setResult(masterFallback(todayBookings, tasks)); }
     finally { setBusy(false); }
   };
 
@@ -151,7 +174,7 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
     if (!photoUri) return Alert.alert("Сначала выбери фото", "Добавь фотографию своей работы.");
     setPhotoBusy(true);
     try { setPhotoCaption(await callAI("photo-studio", "Напиши 3 короткие подписи для публикации фотографии маникюра. Описание мастера: " + photoDetails.trim() + ". Не выдумывай детали дизайна, которых я не описал. Стиль: премиальный, без хештег-спама.", [], { note: photoDetails.trim() })); }
-    catch { Alert.alert("AI Photo Studio", "Генерация подписи недоступна: серверный AI пока не подключён."); }
+    catch { setPhotoCaption(captionFallback(photoDetails)); }
     finally { setPhotoBusy(false); }
   };
 
