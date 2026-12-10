@@ -1,101 +1,314 @@
-import React, { useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { supabase } from "../lib/supabase";
 import HimeMonogram from "./HimeMonogram";
 import PremiumIcon from "./PremiumIcon";
 
 type Role = "client" | "master";
-type ModuleItem = { id: string; title: string; subtitle: string; description: string; icon: "sparkle" | "calendar" | "briefcase" | "user" };
+type ModuleId = "assistant" | "nail-advisor" | "smart-booking" | "master" | "photo-studio";
+type Message = { role: "user" | "assistant"; content: string };
+type MasterRow = { user_id: string; display_name: string; bio: string | null; avatar_path: string | null; services: string[] };
 
-const clientModules: ModuleItem[] = [
-  { id: "nail-advisor", title: "AI NAIL ADVISOR", subtitle: "Найди свой стиль", description: "Подбор формы, длины и оттенка по твоим пожеланиям.", icon: "sparkle" },
-  { id: "smart-booking", title: "SMART BOOKING", subtitle: "Запись без поиска", description: "Подбор мастера и свободного времени.", icon: "calendar" },
-  { id: "assistant", title: "HIME AI ASSISTANT", subtitle: "Твой beauty-консультант", description: "Ответы на вопросы и помощь с выбором услуги.", icon: "user" },
-  { id: "photo-studio", title: "AI PHOTO STUDIO", subtitle: "Красивое портфолио", description: "Подготовка фото работ без изменения результата маникюра.", icon: "sparkle" },
+const modules: { id: ModuleId; title: string; subtitle: string; description: string; icon: "sparkle" | "calendar" | "briefcase" | "user"; roles: Role[] }[] = [
+  { id: "nail-advisor", title: "AI NAIL ADVISOR", subtitle: "Подбор твоего стиля", description: "Форма, длина, оттенки и идеи дизайна.", icon: "sparkle", roles: ["client", "master"] },
+  { id: "smart-booking", title: "SMART BOOKING", subtitle: "Умная запись", description: "Поиск мастеров и переход к свободным окнам.", icon: "calendar", roles: ["client"] },
+  { id: "assistant", title: "HIME AI ASSISTANT", subtitle: "Beauty-консьерж", description: "Ответы, рекомендации и помощь с услугами.", icon: "user", roles: ["client", "master"] },
+  { id: "master", title: "AI MASTER", subtitle: "Помощник мастера", description: "Сводка дня, задачи и тексты для клиентов.", icon: "briefcase", roles: ["master"] },
+  { id: "photo-studio", title: "AI PHOTO STUDIO", subtitle: "Портфолио мастера", description: "Подготовка фото, подписи и публикация работ.", icon: "sparkle", roles: ["master"] },
 ];
 
-const masterModules: ModuleItem[] = [
-  { id: "master-assistant", title: "AI MASTER", subtitle: "Помощник мастера", description: "Сводка дня, клиенты и подготовка ответов.", icon: "briefcase" },
-  { id: "photo-studio", title: "AI PHOTO STUDIO", subtitle: "Фото для портфолио", description: "Свет, фон и оформление реальных работ.", icon: "sparkle" },
-  { id: "smart-booking", title: "SMART BOOKING", subtitle: "Умное расписание", description: "Свободные окна и организация записей.", icon: "calendar" },
-  { id: "analytics", title: "AI ANALYTICS", subtitle: "Показатели студии", description: "Загрузка, повторные визиты и динамика выручки.", icon: "user" },
-];
+const palette = {
+  bg: "#090709", panel: "#171113", panel2: "#211319", line: "#38232B",
+  gold: "#C2A373", cream: "#F5F0EB", muted: "#A89AA0", burgundy: "#7A263F",
+  rose: "#B77A8D", green: "#79A987",
+};
 
-export default function HimeIntelligenceScreen({ role }: { role: Role }) {
+function Action({ title, onPress, secondary = false, disabled = false }: { title: string; onPress: () => void; secondary?: boolean; disabled?: boolean }) {
+  return <TouchableOpacity disabled={disabled} activeOpacity={0.82} onPress={onPress} style={[s.button, secondary && s.secondary, disabled && s.disabled]}><Text style={[s.buttonText, secondary && s.secondaryText]}>{title}</Text></TouchableOpacity>;
+}
+function Chip({ title, active, onPress }: { title: string; active: boolean; onPress: () => void }) {
+  return <TouchableOpacity onPress={onPress} style={[s.chip, active && s.chipActive]}><Text style={[s.chipText, active && s.chipTextActive]}>{title}</Text></TouchableOpacity>;
+}
+function Heading({ children }: { children: string }) { return <Text style={s.heading}>{children}</Text>; }
+
+export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNavigateToWorkspace }: { role: Role; onNavigateToMasters: () => void; onNavigateToWorkspace: () => void }) {
+  const [active, setActive] = useState<ModuleId | null>(null);
   const [prompt, setPrompt] = useState("");
-  const modules = role === "master" ? masterModules : clientModules;
-  const openModule = (item: ModuleItem) => Alert.alert(item.title, "Этот модуль уже включён в структуру HIME STUDIO. Подключение ИИ-модели и проверка данных будут следующим этапом. Сейчас запросы не отправляются.");
-  const submitPrompt = () => {
-    if (!prompt.trim()) {
-      Alert.alert("HIME AI", "Напиши, с чем нужна помощь.");
-      return;
+  const [messages, setMessages] = useState<Message[]>([{ role: "assistant", content: "Привет! Я HIME. Помогу выбрать дизайн, разобраться с услугами или найти мастера. Что тебя интересует?" }]);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState("");
+  const [shape, setShape] = useState("Миндаль");
+  const [length, setLength] = useState("Средняя");
+  const [color, setColor] = useState("Молочный");
+  const [occasion, setOccasion] = useState("На каждый день");
+  const [city, setCity] = useState("");
+  const [service, setService] = useState("Маникюр");
+  const [masters, setMasters] = useState<MasterRow[]>([]);
+  const [loadingMasters, setLoadingMasters] = useState(false);
+  const [todayBookings, setTodayBookings] = useState<any[]>([]);
+  const [tasks, setTasks] = useState<any[]>([]);
+  const [loadingDay, setLoadingDay] = useState(false);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoCaption, setPhotoCaption] = useState("");
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  const callAI = useCallback(async (assistant: string, text: string, history: Message[] = [], context: Record<string, unknown> = {}) => {
+    const { data, error } = await supabase.functions.invoke("hime-ai", {
+      body: { assistant, prompt: text, history: history.slice(-8), context },
+    });
+    if (error) {
+      const message = (data as any)?.error || error.message || "Не удалось связаться с AI-сервисом.";
+      throw new Error(message);
     }
-    Alert.alert("HIME AI · Предпросмотр", "Интерфейс готов. ИИ-ответы появятся после подключения защищённого серверного API. Твой текст пока не отправлялся.");
+    if (!data?.reply || typeof data.reply !== "string") throw new Error(data?.error || "AI-сервис вернул пустой ответ.");
+    return data.reply as string;
+  }, []);
+
+  const sendMessage = async () => {
+    const text = prompt.trim();
+    if (!text || busy) return;
+    const next = [...messages, { role: "user" as const, content: text }];
+    setMessages(next);
+    setPrompt("");
+    setBusy(true);
+    try {
+      const reply = await callAI("assistant", text, next);
+      setMessages([...next, { role: "assistant", content: reply }]);
+    } catch (error: any) {
+      setMessages([...next, { role: "assistant", content: error?.message?.includes("AI_PROVIDER_API_KEY") ? "ИИ-модель ещё не подключена. Интерфейс готов, но серверный ключ провайдера пока не настроен." : "Сервис временно недоступен. Проверь подключение и попробуй позже." }]);
+    } finally { setBusy(false); }
   };
 
+  const getNailAdvice = async () => {
+    setBusy(true); setResult("");
+    const text = "Подбери дизайн маникюра. Форма: " + shape + ". Длина: " + length + ". Палитра: " + color + ". Повод: " + occasion + ". Предложи 3 конкретных варианта, объясни сочетание и уход. Не ставь диагнозы по фото.";
+    try { setResult(await callAI("nail-advisor", text, [], { shape, length, color, occasion })); }
+    catch (error: any) { setResult(error?.message?.includes("AI_PROVIDER_API_KEY") ? "ИИ-модель пока не подключена. Твои параметры сохранены на экране. После подключения сервера здесь появятся три персональных варианта." : "Не удалось получить рекомендацию. Попробуй позже."); }
+    finally { setBusy(false); }
+  };
+
+  const loadMasters = useCallback(async () => {
+    setLoadingMasters(true);
+    const { data, error } = await supabase.from("master_profiles").select("user_id,display_name,bio,avatar_path").eq("is_visible", true).limit(30);
+    if (error) { Alert.alert("Каталог временно недоступен", error.message); setMasters([]); setLoadingMasters(false); return; }
+    const ids = (data || []).map(x => x.user_id);
+    const { data: services } = ids.length ? await supabase.from("master_services").select("master_id,title").in("master_id", ids).eq("is_active", true) : { data: [] as any[] };
+    const byMaster = new Map<string, string[]>();
+    (services || []).forEach(x => byMaster.set(x.master_id, [...(byMaster.get(x.master_id) || []), x.title]));
+    setMasters((data || []).map(x => ({ ...x, display_name: x.display_name || "Мастер HIME", services: byMaster.get(x.user_id) || [] })));
+    setLoadingMasters(false);
+  }, []);
+
+  const loadMasterDay = useCallback(async () => {
+    setLoadingDay(true);
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) { setLoadingDay(false); return; }
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const end = new Date(start); end.setDate(end.getDate() + 1);
+    const [{ data: bookingRows, error: bookingError }, { data: taskRows, error: taskError }] = await Promise.all([
+      supabase.from("bookings").select("id,starts_at,status,client_note").eq("master_id", auth.user.id).gte("starts_at", start.toISOString()).lt("starts_at", end.toISOString()).order("starts_at"),
+      supabase.from("master_tasks").select("id,title,due_at,is_done").eq("master_id", auth.user.id).eq("is_done", false).order("due_at").limit(20),
+    ]);
+    if (bookingError) Alert.alert("Не удалось загрузить записи", bookingError.message);
+    if (taskError) Alert.alert("Не удалось загрузить задачи", taskError.message);
+    setTodayBookings(bookingRows || []); setTasks(taskRows || []); setLoadingDay(false);
+  }, []);
+
+  useEffect(() => {
+    if (active === "smart-booking") void loadMasters();
+    if (active === "master") void loadMasterDay();
+  }, [active, loadMasters, loadMasterDay]);
+
+  const generateMasterPlan = async () => {
+    setBusy(true); setResult("");
+    const summary = { bookings: todayBookings.map(x => ({ time: new Date(x.starts_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }), status: x.status, note: x.client_note || "" })), tasks: tasks.map(x => ({ title: x.title, due_at: x.due_at })) };
+    try { setResult(await callAI("master", "Составь короткий план моего рабочего дня, расставь приоритеты и предложи, где оставить время на подготовку.", [], summary)); }
+    catch (error: any) { setResult(error?.message?.includes("AI_PROVIDER_API_KEY") ? "ИИ-модель не подключена. Ниже доступна реальная сводка из расписания. После настройки сервера появится автоматический план." : "Не удалось создать план. Проверь соединение и попробуй позже."); }
+    finally { setBusy(false); }
+  };
+
+  const choosePhoto = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) { Alert.alert("Нужен доступ к фото", "Разреши доступ к галерее в настройках телефона."); return; }
+    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, aspect: [4, 5], quality: 0.9 });
+    if (!picked.canceled && picked.assets?.[0]) { setPhotoUri(picked.assets[0].uri); setPhotoCaption(""); setResult(""); }
+  };
+
+  const makeCaption = async () => {
+    if (!photoUri) return Alert.alert("Сначала выбери фото", "Добавь фотографию своей работы.");
+    setPhotoBusy(true);
+    try { setPhotoCaption(await callAI("photo-studio", "Напиши 3 короткие подписи для публикации фотографии маникюра. Не выдумывай детали дизайна, которых я не описал. Стиль: премиальный, без хештег-спама.", [], { note: prompt.trim() })); }
+    catch { Alert.alert("AI Photo Studio", "Генерация подписи недоступна: серверный AI пока не подключён."); }
+    finally { setPhotoBusy(false); }
+  };
+
+  const publishPhoto = async () => {
+    if (!photoUri) return Alert.alert("Нет фото", "Сначала выбери работу.");
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) return Alert.alert("Нужен вход", "Войди в аккаунт мастера.");
+    setPhotoBusy(true);
+    try {
+      const response = await fetch(photoUri);
+      const blob = await response.blob();
+      const path = auth.user.id + "/portfolio-" + Date.now() + ".jpg";
+      const { error: uploadError } = await supabase.storage.from("hime-portfolio").upload(path, blob, { contentType: "image/jpeg" });
+      if (uploadError) throw uploadError;
+      const { data: prefs } = await supabase.from("user_preferences").select("is_portfolio_public").eq("user_id", auth.user.id).maybeSingle();
+      const { error: insertError } = await supabase.from("portfolio_items").insert({ master_id: auth.user.id, media_path: path, media_type: "image", caption: photoCaption.trim(), is_public: prefs?.is_portfolio_public !== false });
+      if (insertError) { await supabase.storage.from("hime-portfolio").remove([path]); throw insertError; }
+      Alert.alert("Фото опубликовано", "Работа добавлена в твоё портфолио HIME STUDIO.");
+      setPhotoUri(null); setPhotoCaption("");
+    } catch (error: any) { Alert.alert("Не удалось опубликовать фото", error?.message || "Попробуй ещё раз."); }
+    finally { setPhotoBusy(false); }
+  };
+
+  const visibleModules = useMemo(() => modules.filter(item => item.roles.includes(role)), [role]);
+  const openModule = (id: ModuleId) => { setActive(id); setResult(""); setPrompt(""); };
+  const goBack = () => { setActive(null); setResult(""); };
+  const current = modules.find(x => x.id === active);
+
   return (
-    <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
-      <View style={s.brandRow}>
-        <HimeMonogram size={48} />
-        <View style={s.brandCopy}>
-          <Text style={s.wordmark}>HIME</Text>
-          <Text style={s.brandSub}>STUDIO / INTELLIGENCE</Text>
-        </View>
-        <View style={s.betaPill}><Text style={s.betaText}>AI HUB · BETA</Text></View>
-      </View>
-      <Text style={s.eyebrow}>YOUR PERSONAL BEAUTY CONCIERGE</Text>
-      <Text style={s.heroTitle}>HIME{"\n"}INTELLIGENCE</Text>
-      <Text style={s.heroCopy}>Умные рекомендации, подбор мастера и инструменты для твоей beauty-рутины.</Text>
-      <View style={s.promptCard}>
-        <Text style={s.cardEyebrow}>СПРОСИ HIME AI</Text>
-        <TextInput value={prompt} onChangeText={setPrompt} onSubmitEditing={submitPrompt} returnKeyType="send" placeholder={role === "master" ? "Например: помоги спланировать день" : "Например: какой маникюр мне подойдёт?"} placeholderTextColor="#9B8B91" style={s.promptInput} multiline />
-        <TouchableOpacity activeOpacity={0.8} style={s.sendButton} onPress={submitPrompt}><PremiumIcon name="arrow-right" size={18} color="#090709" /></TouchableOpacity>
-      </View>
-      <View style={s.sectionHead}><Text style={s.sectionTitle}>ИНСТРУМЕНТЫ</Text><Text style={s.sectionMeta}>01 — 04</Text></View>
-      <View style={s.grid}>
-        {modules.map((item, index) => (
-          <TouchableOpacity key={item.id} activeOpacity={0.82} style={s.moduleCard} onPress={() => openModule(item)}>
-            <View style={s.moduleTop}><Text style={s.moduleNumber}>0{index + 1}</Text><PremiumIcon name={item.icon} size={19} color="#C2A373" /></View>
-            <Text style={s.moduleTitle}>{item.title}</Text>
-            <Text style={s.moduleSubtitle}>{item.subtitle}</Text>
-            <Text style={s.moduleDescription}>{item.description}</Text>
-            <Text style={s.moduleStatus}>ГОТОВИТСЯ К ПОДКЛЮЧЕНИЮ</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-      <View style={s.notice}><Text style={s.noticeTitle}>HIME PREMIUM</Text><Text style={s.noticeCopy}>Расширенные AI-возможности появятся после запуска основных модулей.</Text></View>
-      <Text style={s.disclaimer}>ПРЕДПРОСМОТР · ИИ-МОДЕЛЬ ПОКА НЕ ПОДКЛЮЧЕНА</Text>
-    </ScrollView>
+    <View style={s.root}>
+      {active ? (
+        <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
+          <TouchableOpacity style={s.back} onPress={goBack}><Text style={s.backText}>‹  Все AI-инструменты</Text></TouchableOpacity>
+          <View style={s.brandRow}><HimeMonogram size={38} /><View style={{ flex: 1 }}><Text style={s.wordmark}>HIME</Text><Text style={s.brandSub}>STUDIO / INTELLIGENCE</Text></View><View style={s.beta}><Text style={s.betaText}>AI BETA</Text></View></View>
+          <Text style={s.eyebrow}>{current?.title}</Text>
+          <Heading>{current?.subtitle || "HIME AI"}</Heading>
+          <Text style={s.description}>{current?.description}</Text>
+
+          {active === "assistant" && <>
+            <View style={s.chatArea}>
+              {messages.map((item, index) => <View key={index} style={[s.bubble, item.role === "user" ? s.userBubble : s.aiBubble]}><Text style={s.bubbleText}>{item.content}</Text></View>)}
+              {busy && <View style={s.loadingRow}><ActivityIndicator color={palette.gold} /><Text style={s.small}>HIME готовит ответ…</Text></View>}
+            </View>
+            <View style={s.inputCard}><TextInput value={prompt} onChangeText={setPrompt} placeholder="Напиши сообщение…" placeholderTextColor="#9B8B91" style={s.chatInput} multiline/><TouchableOpacity disabled={busy || !prompt.trim()} onPress={sendMessage} style={s.send}><PremiumIcon name="arrow-right" size={18} color={palette.bg}/></TouchableOpacity></View>
+            <Text style={s.disclaimer}>Ответы формируются серверной AI-моделью после её подключения.</Text>
+          </>}
+
+          {active === "nail-advisor" && <>
+            <Text style={s.label}>ФОРМА</Text><View style={s.chips}>{["Миндаль","Овал","Мягкий квадрат","Круглая"].map(x=><Chip key={x} title={x} active={shape===x} onPress={()=>setShape(x)}/>)}</View>
+            <Text style={s.label}>ДЛИНА</Text><View style={s.chips}>{["Короткая","Средняя","Длинная"].map(x=><Chip key={x} title={x} active={length===x} onPress={()=>setLength(x)}/>)}</View>
+            <Text style={s.label}>ПАЛИТРА</Text><View style={s.chips}>{["Молочный","Нюд","Бордовый","Красный","Пастель","Тёмный"].map(x=><Chip key={x} title={x} active={color===x} onPress={()=>setColor(x)}/>)}</View>
+            <Text style={s.label}>ПОВОД</Text><View style={s.chips}>{["На каждый день","Праздник","Офис","Свадьба","Отпуск"].map(x=><Chip key={x} title={x} active={occasion===x} onPress={()=>setOccasion(x)}/>)}</View>
+            <Action title={busy ? "Подбираю…" : "Подобрать дизайн"} onPress={()=>{void getNailAdvice();}} disabled={busy}/>
+            {!!result && <View style={s.resultCard}><Text style={s.resultTitle}>ТВОЯ ПОДБОРКА</Text><Text style={s.resultText}>{result}</Text></View>}
+          </>}
+
+          {active === "smart-booking" && <>
+            <Text style={s.label}>ГОРОД</Text><TextInput value={city} onChangeText={setCity} placeholder="Введи город" placeholderTextColor="#9B8B91" style={s.input}/>
+            <Text style={s.label}>УСЛУГА</Text><View style={s.chips}>{["Маникюр","Покрытие","Укрепление","Педикюр","Дизайн"].map(x=><Chip key={x} title={x} active={service===x} onPress={()=>setService(x)}/>)}</View>
+            <View style={s.sectionHead}><Text style={s.sectionTitle}>МАСТЕРА HIME</Text><Text style={s.small}>{masters.length} профилей</Text></View>
+            {loadingMasters ? <ActivityIndicator color={palette.gold}/> : masters.filter(m=>(!city.trim() || (m as any).city?.toLowerCase().includes(city.trim().toLowerCase()) || !city.trim())).map(m=><View key={m.user_id} style={s.masterCard}><Text style={s.masterName}>{m.display_name}</Text><Text style={s.small}>{m.services.length ? m.services.join(" · ") : "Услуги уточняются"}</Text>{!!m.bio && <Text style={s.small}>{m.bio}</Text>}</View>)}
+            {!loadingMasters && masters.length===0 && <Text style={s.small}>Пока нет опубликованных мастеров. Каталог обновится после появления профилей.</Text>}
+            <Action title="Открыть каталог и выбрать время" onPress={onNavigateToMasters}/>
+            <Text style={s.disclaimer}>Свободное время подтверждается в календаре мастера. HIME не создаёт запись без твоего подтверждения.</Text>
+          </>}
+
+          {active === "master" && <>
+            <View style={s.statsRow}><View style={s.stat}><Text style={s.statValue}>{todayBookings.length}</Text><Text style={s.statLabel}>ЗАПИСЕЙ СЕГОДНЯ</Text></View><View style={s.stat}><Text style={s.statValue}>{tasks.length}</Text><Text style={s.statLabel}>АКТИВНЫХ ЗАДАЧ</Text></View></View>
+            <Text style={s.label}>РАСПИСАНИЕ НА СЕГОДНЯ</Text>
+            {loadingDay ? <ActivityIndicator color={palette.gold}/> : todayBookings.length ? todayBookings.map(row=><View key={row.id} style={s.masterCard}><Text style={s.masterName}>{new Date(row.starts_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})} · {row.status==="confirmed"?"Подтверждена":row.status==="pending"?"Ожидает подтверждения":row.status}</Text>{!!row.client_note && <Text style={s.small}>{row.client_note}</Text>}</View>) : <Text style={s.small}>На сегодня записей нет.</Text>}
+            <Text style={s.label}>МОИ ЗАДАЧИ</Text>
+            {tasks.length ? tasks.map(row=><View key={row.id} style={s.masterCard}><Text style={s.masterName}>{row.title}</Text>{!!row.due_at && <Text style={s.small}>{new Date(row.due_at).toLocaleString("ru-RU")}</Text>}</View>) : <Text style={s.small}>Активных задач нет.</Text>}
+            <Action title={busy ? "Составляю план…" : "Составить план дня с AI"} onPress={()=>{void generateMasterPlan();}} disabled={busy || loadingDay}/>
+            {!!result && <View style={s.resultCard}><Text style={s.resultTitle}>ПЛАН HIME AI</Text><Text style={s.resultText}>{result}</Text></View>}
+            <Action title="Открыть кабинет мастера" secondary onPress={onNavigateToWorkspace}/>
+          </>}
+
+          {active === "photo-studio" && <>
+            <TouchableOpacity onPress={()=>{void choosePhoto();}} style={s.uploadArea}>
+              {photoUri ? <Image source={{uri:photoUri}} style={s.photoPreview} resizeMode="cover"/> : <><PremiumIcon name="sparkle" size={34} color={palette.gold}/><Text style={s.uploadTitle}>Добавь фото своей работы</Text><Text style={s.small}>JPG · PNG · WEBP</Text></>}
+            </TouchableOpacity>
+            <Text style={s.label}>ПОДПИСЬ К РАБОТЕ</Text><TextInput value={photoCaption} onChangeText={setPhotoCaption} multiline placeholder="Добавь детали дизайна или сгенерируй подпись…" placeholderTextColor="#9B8B91" style={[s.input,s.multiline]}/>
+            <Action title={photoBusy ? "Обрабатываю…" : "Сгенерировать подпись"} secondary onPress={()=>{void makeCaption();}} disabled={photoBusy || !photoUri}/>
+            <Action title={photoBusy ? "Сохраняю…" : "Опубликовать в портфолио"} onPress={()=>{void publishPhoto();}} disabled={photoBusy || !photoUri}/>
+            <Text style={s.disclaimer}>Фото сохраняется в твоё портфолио. AI не меняет сам дизайн ногтей и не подменяет исходную работу.</Text>
+          </>}
+        </ScrollView>
+      ) : (
+        <ScrollView contentContainerStyle={s.container}>
+          <View style={s.brandRow}><HimeMonogram size={42}/><View style={{flex:1}}><Text style={s.wordmark}>HIME</Text><Text style={s.brandSub}>STUDIO / INTELLIGENCE</Text></View><View style={s.beta}><Text style={s.betaText}>AI HUB</Text></View></View>
+          <Text style={s.eyebrow}>YOUR PERSONAL BEAUTY CONCIERGE</Text>
+          <Text style={s.heroTitle}>HIME{"\n"}INTELLIGENCE</Text>
+          <Text style={s.description}>Персональные инструменты для клиентов и мастеров.</Text>
+          <View style={s.heroCard}><Text style={s.heroCardTitle}>Технологии красоты</Text><Text style={s.heroCardText}>Выбери помощника. У каждого своя задача и отдельный рабочий экран.</Text></View>
+          <View style={s.sectionHead}><Text style={s.sectionTitle}>ТВОИ AI-ПОМОЩНИКИ</Text><Text style={s.small}>{visibleModules.length} модулей</Text></View>
+          {visibleModules.map((item,index)=><TouchableOpacity key={item.id} activeOpacity={0.82} style={s.moduleCard} onPress={()=>openModule(item.id)}>
+            <View style={s.moduleTop}><View style={s.moduleNumber}><Text style={s.moduleNumberText}>0{index+1}</Text></View><PremiumIcon name={item.icon} size={22} color={palette.gold}/></View>
+            <Text style={s.moduleTitle}>{item.title}</Text><Text style={s.moduleSubtitle}>{item.subtitle}</Text><Text style={s.moduleDescription}>{item.description}</Text>
+            <View style={s.moduleFooter}><Text style={s.moduleOpen}>ОТКРЫТЬ ПОМОЩНИКА</Text><PremiumIcon name="chevron-right" size={15} color={palette.gold}/></View>
+          </TouchableOpacity>)}
+          <Text style={s.disclaimer}>AI-ответы требуют активного серверного провайдера. Остальные функции используют реальные данные HIME STUDIO.</Text>
+        </ScrollView>
+      )}
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  container: { padding: 20, paddingBottom: 42, backgroundColor: "#090709" },
-  brandRow: { flexDirection: "row", alignItems: "center", marginBottom: 28 },
-  brandCopy: { marginLeft: 10, flex: 1 },
-  wordmark: { color: "#F5F0EB", fontSize: 24, fontFamily: "Georgia", letterSpacing: 1.2 },
-  brandSub: { color: "#C2A373", fontSize: 8, fontWeight: "800", letterSpacing: 1.7, marginTop: 3 },
-  betaPill: { backgroundColor: "#211319", borderWidth: 1, borderColor: "#432331", borderRadius: 16, paddingHorizontal: 10, paddingVertical: 7 },
-  betaText: { color: "#C2A373", fontSize: 8, fontWeight: "800", letterSpacing: 0.6 },
-  eyebrow: { color: "#C2A373", fontSize: 9, fontWeight: "800", letterSpacing: 1.7, marginBottom: 10 },
-  heroTitle: { color: "#F5F0EB", fontSize: 39, lineHeight: 42, fontFamily: "Georgia" },
-  heroCopy: { color: "#A89AA0", fontSize: 12, lineHeight: 19, marginTop: 12, marginBottom: 22, maxWidth: 320 },
-  promptCard: { backgroundColor: "#171113", borderWidth: 1, borderColor: "#38232B", borderRadius: 17, padding: 16, minHeight: 116 },
-  cardEyebrow: { color: "#C2A373", fontSize: 9, fontWeight: "800", letterSpacing: 1.4 },
-  promptInput: { color: "#F5F0EB", fontSize: 13, lineHeight: 19, padding: 0, paddingRight: 48, minHeight: 46, marginTop: 12, textAlignVertical: "top" },
-  sendButton: { position: "absolute", right: 15, bottom: 15, width: 34, height: 34, borderRadius: 17, backgroundColor: "#C2A373", alignItems: "center", justifyContent: "center" },
-  sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 28, marginBottom: 13 },
-  sectionTitle: { color: "#C2A373", fontSize: 10, fontWeight: "800", letterSpacing: 1.8 },
-  sectionMeta: { color: "#77656C", fontSize: 9, letterSpacing: 1 },
-  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
-  moduleCard: { width: "48.5%", minHeight: 174, backgroundColor: "#171113", borderWidth: 1, borderColor: "#38232B", borderRadius: 14, padding: 13, marginBottom: 11 },
-  moduleTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 13 },
-  moduleNumber: { color: "#C2A373", fontSize: 9, fontWeight: "800", letterSpacing: 1 },
-  moduleTitle: { color: "#F5F0EB", fontSize: 10, fontWeight: "800", letterSpacing: 0.2 },
-  moduleSubtitle: { color: "#F5F0EB", fontSize: 12, fontWeight: "700", marginTop: 8 },
-  moduleDescription: { color: "#A89AA0", fontSize: 10, lineHeight: 15, marginTop: 6, flex: 1 },
-  moduleStatus: { color: "#B77A8D", fontSize: 7, fontWeight: "800", letterSpacing: 0.3, marginTop: 12 },
-  notice: { backgroundColor: "#211319", borderWidth: 1, borderColor: "#432331", borderRadius: 13, padding: 15, marginTop: 8 },
-  noticeTitle: { color: "#C2A373", fontSize: 9, fontWeight: "800", letterSpacing: 1.3 },
-  noticeCopy: { color: "#A89AA0", fontSize: 10, lineHeight: 16, marginTop: 7 },
-  disclaimer: { color: "#77656C", fontSize: 8, textAlign: "center", letterSpacing: 1, marginTop: 20 }
+  root: { flex: 1, backgroundColor: palette.bg },
+  container: { padding: 20, paddingBottom: 34 },
+  brandRow: { flexDirection: "row", alignItems: "center", marginBottom: 26 },
+  wordmark: { color: palette.cream, fontSize: 24, fontFamily: "Georgia", letterSpacing: 1.2 },
+  brandSub: { color: palette.gold, fontSize: 8, fontWeight: "800", letterSpacing: 1.7, marginTop: 3 },
+  beta: { backgroundColor: palette.panel2, borderWidth: 1, borderColor: "#432331", borderRadius: 16, paddingHorizontal: 11, paddingVertical: 7 },
+  betaText: { color: palette.gold, fontSize: 8, fontWeight: "800", letterSpacing: 1 },
+  eyebrow: { color: palette.gold, fontSize: 9, fontWeight: "800", letterSpacing: 1.7, marginBottom: 9 },
+  heroTitle: { color: palette.cream, fontSize: 39, lineHeight: 43, fontFamily: "Georgia" },
+  heading: { color: palette.cream, fontSize: 28, lineHeight: 34, fontFamily: "Georgia", marginTop: 4 },
+  description: { color: palette.muted, fontSize: 12, lineHeight: 19, marginTop: 10, marginBottom: 20 },
+  heroCard: { backgroundColor: palette.panel2, borderWidth: 1, borderColor: "#432331", borderRadius: 16, padding: 17, marginBottom: 26 },
+  heroCardTitle: { color: palette.gold, fontSize: 14, fontWeight: "800" },
+  heroCardText: { color: palette.muted, fontSize: 11, lineHeight: 17, marginTop: 7 },
+  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12, marginTop: 8 },
+  sectionTitle: { color: palette.gold, fontSize: 10, fontWeight: "800", letterSpacing: 1.4 },
+  moduleCard: { backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.line, borderRadius: 15, padding: 16, marginBottom: 12 },
+  moduleTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
+  moduleNumber: { width: 30, height: 24, borderRadius: 12, backgroundColor: palette.panel2, alignItems: "center", justifyContent: "center" },
+  moduleNumberText: { color: palette.gold, fontSize: 9, fontWeight: "800" },
+  moduleTitle: { color: palette.cream, fontSize: 11, fontWeight: "800", letterSpacing: 0.3 },
+  moduleSubtitle: { color: palette.cream, fontSize: 15, fontWeight: "700", marginTop: 7 },
+  moduleDescription: { color: palette.muted, fontSize: 11, lineHeight: 17, marginTop: 5 },
+  moduleFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14 },
+  moduleOpen: { color: palette.gold, fontSize: 8, fontWeight: "800", letterSpacing: 1 },
+  back: { alignSelf: "flex-start", marginBottom: 20, paddingVertical: 5 },
+  backText: { color: palette.gold, fontSize: 12, fontWeight: "700" },
+  label: { color: palette.gold, fontSize: 9, fontWeight: "800", letterSpacing: 1.3, marginTop: 18, marginBottom: 9 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: { borderWidth: 1, borderColor: "#432331", borderRadius: 18, paddingHorizontal: 13, paddingVertical: 9, marginBottom: 7, backgroundColor: palette.panel },
+  chipActive: { backgroundColor: palette.burgundy, borderColor: palette.burgundy },
+  chipText: { color: palette.muted, fontSize: 11 },
+  chipTextActive: { color: "#FFFFFF", fontWeight: "700" },
+  button: { backgroundColor: palette.burgundy, borderRadius: 12, padding: 15, alignItems: "center", marginTop: 13 },
+  secondary: { backgroundColor: palette.panel2, borderWidth: 1, borderColor: "#432331" },
+  disabled: { opacity: 0.5 },
+  buttonText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  secondaryText: { color: palette.gold },
+  resultCard: { backgroundColor: palette.panel2, borderWidth: 1, borderColor: "#432331", borderRadius: 14, padding: 16, marginTop: 15 },
+  resultTitle: { color: palette.gold, fontSize: 9, fontWeight: "800", letterSpacing: 1.4, marginBottom: 9 },
+  resultText: { color: palette.cream, fontSize: 12, lineHeight: 19 },
+  input: { backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.line, borderRadius: 11, padding: 13, color: palette.cream, fontSize: 13 },
+  multiline: { minHeight: 90, textAlignVertical: "top" },
+  chatArea: { minHeight: 330, paddingVertical: 12, gap: 12 },
+  bubble: { maxWidth: "88%", borderRadius: 15, padding: 13 },
+  aiBubble: { alignSelf: "flex-start", backgroundColor: palette.panel2, borderWidth: 1, borderColor: palette.line },
+  userBubble: { alignSelf: "flex-end", backgroundColor: palette.burgundy },
+  bubbleText: { color: palette.cream, fontSize: 12, lineHeight: 18 },
+  loadingRow: { flexDirection: "row", gap: 9, alignItems: "center" },
+  inputCard: { flexDirection: "row", alignItems: "center", backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.line, borderRadius: 18, padding: 10, gap: 8 },
+  chatInput: { flex: 1, minHeight: 42, maxHeight: 110, color: palette.cream, fontSize: 13, paddingHorizontal: 6 },
+  send: { width: 38, height: 38, borderRadius: 19, backgroundColor: palette.gold, alignItems: "center", justifyContent: "center" },
+  disclaimer: { color: "#77656C", fontSize: 8, lineHeight: 13, textAlign: "center", letterSpacing: 0.5, marginTop: 20 },
+  masterCard: { backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.line, borderRadius: 12, padding: 13, marginBottom: 9 },
+  masterName: { color: palette.cream, fontSize: 12, fontWeight: "700" },
+  statsRow: { flexDirection: "row", gap: 10, marginTop: 14 },
+  stat: { flex: 1, backgroundColor: palette.panel2, borderRadius: 13, padding: 14, borderWidth: 1, borderColor: "#432331" },
+  statValue: { color: palette.gold, fontSize: 25, fontFamily: "Georgia" },
+  statLabel: { color: palette.muted, fontSize: 8, fontWeight: "800", marginTop: 4 },
+  uploadArea: { height: 230, backgroundColor: palette.panel, borderRadius: 15, borderWidth: 1, borderColor: palette.line, borderStyle: "dashed", alignItems: "center", justifyContent: "center", overflow: "hidden", marginTop: 8 },
+  uploadTitle: { color: palette.cream, fontSize: 13, fontWeight: "700", marginTop: 12 },
+  photoPreview: { width: "100%", height: "100%" },
+  small: { color: palette.muted, fontSize: 10, lineHeight: 15, marginTop: 5 },
 });

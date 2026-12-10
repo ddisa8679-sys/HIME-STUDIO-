@@ -433,7 +433,7 @@ export default function App() {
             <Button title="HIME PRO · Возможности подписки" secondary onPress={()=>setTab("premium")}/>
           </>}
         </>}
-        {tab === "intelligence" && <HimeIntelligenceScreen role={role || "client"} />}
+        {tab === "intelligence" && <HimeIntelligenceScreen role={role || "client"} onNavigateToMasters={() => setTab("masters")} onNavigateToWorkspace={() => setTab("workspace")} />}
         {tab === "premium" && <PremiumScreen />}
         {tab === "masters" && <>
           <Text style={styles.kicker}>FIND YOUR NAIL ARTIST</Text><Text style={styles.pageTitle}>Каталог мастеров</Text><Text style={styles.body}>Поиск по городу. Смотри портфолио, рейтинг и отзывы перед записью.</Text>

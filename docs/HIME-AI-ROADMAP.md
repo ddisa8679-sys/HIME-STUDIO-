@@ -5,7 +5,9 @@
 - Existing app roles: client and master; owner/admin workspace already exists.
 - Existing product capabilities include master discovery, service listings, booking requests, working hours, waitlist, reviews, favorites, notifications, portfolio media, support, reports, and subscription groundwork.
 - Existing Supabase Edge Function: `import-nail-designs` (JWT verification enabled).
-- Current AI capabilities are not implemented. The HIME Intelligence screen is a UI preview only; no prompt is sent to an AI provider.
+- HIME Intelligence now has distinct client/master modules, database-backed booking/master summaries, portfolio upload, and a secure Edge Function integration point.
+- The AI gateway verifies the Supabase session and reads the trusted role from `profiles`; provider credentials remain server-side.
+- Live model replies remain disabled until `AI_PROVIDER_API_KEY` is configured in Supabase Edge Function secrets.
 
 ## Current blockers and audit findings
 - Supabase project `xtvjojfkphqbssafefyz` currently reports `INACTIVE`. Database table inspection, migration history, and security checks are unavailable until the project is restored.
