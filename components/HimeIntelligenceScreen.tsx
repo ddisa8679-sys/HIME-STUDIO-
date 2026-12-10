@@ -146,7 +146,7 @@ export default function HimeIntelligenceScreen({ role, isAdmin, onNavigateToMast
     const start = new Date(); start.setHours(0, 0, 0, 0);
     const end = new Date(start); end.setDate(end.getDate() + 1);
     const [{ data: bookingRows, error: bookingError }, { data: taskRows, error: taskError }] = await Promise.all([
-      supabase.from("bookings").select("id,starts_at,status").eq("master_id", auth.user.id).gte("starts_at", start.toISOString()).lt("starts_at", end.toISOString()).order("starts_at"),
+      supabase.from("bookings").select("id,starts_at,status").eq("master_id", auth.user.id).gte("starts_at", start.toISOString()).lt("starts_at", end.toISOString()).in("status", ["pending", "confirmed"]).order("starts_at"),
       supabase.from("master_tasks").select("id,title,due_at,is_done").eq("master_id", auth.user.id).eq("is_done", false).order("due_at").limit(20),
     ]);
     if (bookingError) Alert.alert("Не удалось загрузить записи", bookingError.message);
@@ -262,8 +262,8 @@ export default function HimeIntelligenceScreen({ role, isAdmin, onNavigateToMast
           {active === "smart-booking" && <>
             <Text style={s.label}>ГОРОД</Text><TextInput value={city} onChangeText={setCity} placeholder="Введи город" placeholderTextColor="#9B8B91" style={s.input}/>
             <Text style={s.label}>УСЛУГА</Text><View style={s.chips}>{["Маникюр","Покрытие","Укрепление","Педикюр","Дизайн"].map(x=><Chip key={x} title={x} active={service===x} onPress={()=>setService(x)}/>)}</View>
-            <View style={s.sectionHead}><Text style={s.sectionTitle}>МАСТЕРА HIME</Text><Text style={s.small}>{masters.length} профилей</Text></View>
-            {loadingMasters ? <ActivityIndicator color={palette.gold}/> : masters.filter(m=>(!city.trim() || m.city.toLowerCase().includes(city.trim().toLowerCase()))).map(m=><View key={m.user_id} style={s.masterCard}><Text style={s.masterName}>{m.display_name}</Text><Text style={s.small}>{m.services.length ? m.services.join(" · ") : "Услуги уточняются"}</Text>{!!m.bio && <Text style={s.small}>{m.bio}</Text>}</View>)}
+            <View style={s.sectionHead}><Text style={s.sectionTitle}>МАСТЕРА HIME</Text><Text style={s.small}>{masters.filter(m=>(!city.trim() || m.city.toLowerCase().includes(city.trim().toLowerCase())) && m.services.some(x=>x.toLowerCase().includes(service.toLowerCase()))).length} профилей</Text></View>
+            {loadingMasters ? <ActivityIndicator color={palette.gold}/> : masters.filter(m=>(!city.trim() || m.city.toLowerCase().includes(city.trim().toLowerCase())) && m.services.some(x=>x.toLowerCase().includes(service.toLowerCase()))).map(m=><View key={m.user_id} style={s.masterCard}><Text style={s.masterName}>{m.display_name}</Text><Text style={s.small}>{m.services.length ? m.services.join(" · ") : "Услуги уточняются"}</Text>{!!m.bio && <Text style={s.small}>{m.bio}</Text>}</View>)}
             {!loadingMasters && masters.length===0 && <Text style={s.small}>Пока нет опубликованных мастеров. Каталог обновится после появления профилей.</Text>}
             <Action title="Открыть каталог и выбрать время" onPress={onNavigateToMasters}/>
             <Text style={s.disclaimer}>Свободное время подтверждается в календаре мастера. HIME не создаёт запись без твоего подтверждения.</Text>
