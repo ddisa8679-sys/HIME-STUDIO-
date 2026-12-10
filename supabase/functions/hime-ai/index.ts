@@ -27,7 +27,7 @@ Deno.serve(async (req: Request) => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const publishableKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-  const providerKey = Deno.env.get("AI_PROVIDER_API_KEY");
+  const providerKey = Deno.env.get("AI_PROVIDER_API_KEY") || Deno.env.get("OPENAI_API_KEY");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const providerModel = Deno.env.get("AI_PROVIDER_MODEL") || "gpt-4.1-mini";
   const providerUrl = Deno.env.get("AI_PROVIDER_URL") || "https://api.openai.com/v1/chat/completions";
