@@ -5,15 +5,19 @@
 - Existing app roles: client and master; owner/admin workspace already exists.
 - Existing product capabilities include master discovery, service listings, booking requests, working hours, waitlist, reviews, favorites, notifications, portfolio media, support, reports, and subscription groundwork.
 - Existing Supabase Edge Function: `import-nail-designs` (JWT verification enabled).
-- HIME Intelligence now has distinct client/master modules, database-backed booking/master summaries, portfolio upload, and a secure Edge Function integration point.
-- The AI gateway verifies the Supabase session and reads the trusted role from `profiles`; provider credentials remain server-side.
-- Live model replies remain disabled until `AI_PROVIDER_API_KEY` is configured in Supabase Edge Function secrets.
+- HIME Intelligence includes distinct client, master, and admin tools: HIME Assistant, Nail Advisor, Smart Booking, AI Master, AI Photo Studio, and AI Admin Copilot.
+- Smart Booking reads live master profiles/services and routes into the existing booking calendar. AI Master reads today's bookings/tasks. AI Admin reads moderation/support queues and never performs moderation actions.
+- Photo Studio crops, uploads and publishes portfolio images; it can draft captions. It does not claim to alter nail artwork.
+- The AI gateway verifies the Supabase session, trusted role/admin membership, applies per-user limits, and keeps provider credentials server-side.
+- Model-generated replies require `AI_PROVIDER_API_KEY` or `OPENAI_API_KEY` in Supabase Edge Function secrets. Transparent local fallbacks are used when the provider is unavailable.
 
 ## Current blockers and audit findings
-- Supabase project `xtvjojfkphqbssafefyz` currently reports `INACTIVE`. Database table inspection, migration history, and security checks are unavailable until the project is restored.
-- Repository draft status notes migration/schema drift: several tables used by the app and admin workspace may not exist in the live database. This must be reconciled against the active database before AI features depend on it.
-- Do not apply schema changes to production during the initial audit.
-- No AI provider, model, or API budget has been selected. Do not place provider secrets in the mobile bundle.
+- Supabase project `xtvjojfkphqbssafefyz` has been restored and reports `ACTIVE_HEALTHY`.
+- Live inspection confirmed the app's core tables exist and have RLS enabled. Current project tables contain no user rows.
+- Remote migration history and repository migration filenames/versions do not fully align. Reconcile this history before future broad schema changes.
+- The additive HIME AI usage migrations were applied and verified: RLS is enabled, and anon/authenticated roles have no table grants.
+- Edge Function `hime-ai` is deployed and active with JWT verification enabled.
+- The model provider secret is not readable or configurable through the currently connected tools. Do not place provider secrets in the mobile bundle.
 
 ## Sprint 1 — Foundation and product shell
 1. Add the HIME Intelligence navigation entry and role-aware module hub.
