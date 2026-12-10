@@ -6,16 +6,17 @@ import HimeMonogram from "./HimeMonogram";
 import PremiumIcon from "./PremiumIcon";
 
 type Role = "client" | "master";
-type ModuleId = "assistant" | "nail-advisor" | "smart-booking" | "master" | "photo-studio";
+type ModuleId = "assistant" | "nail-advisor" | "smart-booking" | "master" | "photo-studio" | "admin";
 type Message = { role: "user" | "assistant"; content: string };
 type MasterRow = { user_id: string; display_name: string; bio: string | null; avatar_path: string | null; services: string[]; city: string };
 
-const modules: { id: ModuleId; title: string; subtitle: string; description: string; icon: "sparkle" | "calendar" | "briefcase" | "user"; roles: Role[] }[] = [
+const modules: { id: ModuleId; title: string; subtitle: string; description: string; icon: "sparkle" | "calendar" | "briefcase" | "user" | "shield"; roles: (Role | "admin")[] }[] = [
   { id: "nail-advisor", title: "AI NAIL ADVISOR", subtitle: "Подбор твоего стиля", description: "Форма, длина, оттенки и идеи дизайна.", icon: "sparkle", roles: ["client", "master"] },
   { id: "smart-booking", title: "SMART BOOKING", subtitle: "Умная запись", description: "Поиск мастеров и переход к свободным окнам.", icon: "calendar", roles: ["client"] },
   { id: "assistant", title: "HIME AI ASSISTANT", subtitle: "Beauty-консьерж", description: "Ответы, рекомендации и помощь с услугами.", icon: "user", roles: ["client", "master"] },
   { id: "master", title: "AI MASTER", subtitle: "Помощник мастера", description: "Сводка дня, задачи и тексты для клиентов.", icon: "briefcase", roles: ["master"] },
   { id: "photo-studio", title: "AI PHOTO STUDIO", subtitle: "Портфолио мастера", description: "Подготовка фото, подписи и публикация работ.", icon: "sparkle", roles: ["master"] },
+  { id: "admin", title: "AI ADMIN COPILOT", subtitle: "Помощник администратора", description: "Сводка жалоб и обращений. Решения остаются за человеком.", icon: "shield", roles: ["admin"] },
 ];
 
 function nailFallback(shape: string, length: string, color: string, occasion: string) {
@@ -55,7 +56,7 @@ function Chip({ title, active, onPress }: { title: string; active: boolean; onPr
 }
 function Heading({ children }: { children: string }) { return <Text style={s.heading}>{children}</Text>; }
 
-export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNavigateToWorkspace }: { role: Role; onNavigateToMasters: () => void; onNavigateToWorkspace: () => void }) {
+export default function HimeIntelligenceScreen({ role, isAdmin, onNavigateToMasters, onNavigateToWorkspace, onNavigateToAdmin }: { role: Role; isAdmin: boolean; onNavigateToMasters: () => void; onNavigateToWorkspace: () => void; onNavigateToAdmin: () => void }) {
   const [active, setActive] = useState<ModuleId | null>(null);
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState<Message[]>([{ role: "assistant", content: "Привет! Я HIME. Помогу выбрать дизайн, разобраться с услугами или найти мастера. Что тебя интересует?" }]);
@@ -76,6 +77,9 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
   const [photoCaption, setPhotoCaption] = useState("");
   const [photoDetails, setPhotoDetails] = useState("");
   const [photoMime, setPhotoMime] = useState("image/jpeg");
+  const [adminReports, setAdminReports] = useState<any[]>([]);
+  const [adminTickets, setAdminTickets] = useState<any[]>([]);
+  const [loadingAdmin, setLoadingAdmin] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
 
   const callAI = useCallback(async (assistant: string, text: string, history: Message[] = [], context: Record<string, unknown> = {}) => {
@@ -150,10 +154,22 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
     setTodayBookings(bookingRows || []); setTasks(taskRows || []); setLoadingDay(false);
   }, []);
 
+  const loadAdminQueue = useCallback(async () => {
+    setLoadingAdmin(true);
+    const [{ data: reports, error: reportsError }, { data: tickets, error: ticketsError }] = await Promise.all([
+      supabase.from("hime_reports").select("id,status,target_type,reason,created_at").in("status", ["new", "in_review"]).order("created_at", { ascending: true }).limit(25),
+      supabase.from("hime_support_tickets").select("id,status,category,subject,created_at").in("status", ["open", "waiting_for_user"]).order("created_at", { ascending: true }).limit(25),
+    ]);
+    if (reportsError) Alert.alert("Не удалось загрузить жалобы", reportsError.message);
+    if (ticketsError) Alert.alert("Не удалось загрузить обращения", ticketsError.message);
+    setAdminReports(reports || []); setAdminTickets(tickets || []); setLoadingAdmin(false);
+  }, []);
+
   useEffect(() => {
     if (active === "smart-booking") void loadMasters();
     if (active === "master") void loadMasterDay();
-  }, [active, loadMasters, loadMasterDay]);
+    if (active === "admin" && isAdmin) void loadAdminQueue();
+  }, [active, isAdmin, loadMasters, loadMasterDay, loadAdminQueue]);
 
   const generateMasterPlan = async () => {
     setBusy(true); setResult("");
@@ -199,7 +215,18 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
     finally { setPhotoBusy(false); }
   };
 
-  const visibleModules = useMemo(() => modules.filter(item => item.roles.includes(role)), [role]);
+  const generateAdminBrief = async () => {
+    setBusy(true); setResult("");
+    const context = {
+      openReports: adminReports.map(x => ({ type: x.target_type, reason: x.reason, status: x.status })),
+      openTickets: adminTickets.map(x => ({ category: x.category, subject: x.subject, status: x.status })),
+    };
+    try { setResult(await callAI("admin", "Сделай краткую сводку очереди, сгруппируй темы и предложи порядок ручной проверки. Не принимай решений о блокировках, удалении или отклонении жалоб.", [], context)); }
+    catch { setResult("ОЧЕРЕДЬ ДЛЯ РУЧНОЙ ПРОВЕРКИ\n\nЖалобы: " + adminReports.length + ". Обращения поддержки: " + adminTickets.length + ".\n\nСначала проверь новые жалобы, затем обращения с самым ранним временем создания. Никакие действия не выполняются автоматически."); }
+    finally { setBusy(false); }
+  };
+
+  const visibleModules = useMemo(() => modules.filter(item => item.roles.includes(role) || (isAdmin && item.roles.includes("admin"))), [role, isAdmin]);
   const openModule = (id: ModuleId) => { setActive(id); setResult(""); setPrompt(""); };
   const goBack = () => { setActive(null); setResult(""); };
   const current = modules.find(x => x.id === active);
@@ -253,6 +280,20 @@ export default function HimeIntelligenceScreen({ role, onNavigateToMasters, onNa
             <Action title="Открыть кабинет мастера" secondary onPress={onNavigateToWorkspace}/>
           </>}
 
+          {active === "admin" && isAdmin && <>
+            <View style={s.statsRow}>
+              <View style={s.stat}><Text style={s.statValue}>{adminReports.length}</Text><Text style={s.statLabel}>ОТКРЫТЫХ ЖАЛОБ</Text></View>
+              <View style={s.stat}><Text style={s.statValue}>{adminTickets.length}</Text><Text style={s.statLabel}>ОБРАЩЕНИЙ</Text></View>
+            </View>
+            <Text style={s.label}>ОЧЕРЕДЬ МОДЕРАЦИИ</Text>
+            {loadingAdmin ? <ActivityIndicator color={palette.gold}/> : adminReports.length ? adminReports.slice(0,8).map(row=><View key={row.id} style={s.masterCard}><Text style={s.masterName}>{row.target_type} · {row.status==="new"?"Новая":"На проверке"}</Text><Text style={s.small}>{row.reason}</Text></View>) : <Text style={s.small}>Новых жалоб нет.</Text>}
+            <Text style={s.label}>ПОДДЕРЖКА</Text>
+            {adminTickets.length ? adminTickets.slice(0,8).map(row=><View key={row.id} style={s.masterCard}><Text style={s.masterName}>{row.subject}</Text><Text style={s.small}>{row.category} · {row.status==="open"?"Открыто":"Ожидает пользователя"}</Text></View>) : <Text style={s.small}>Открытых обращений нет.</Text>}
+            <Action title={busy ? "Готовлю сводку…" : "Сводка очереди с AI"} onPress={()=>{void generateAdminBrief();}} disabled={busy || loadingAdmin}/>
+            {!!result && <View style={s.resultCard}><Text style={s.resultTitle}>AI ADMIN BRIEF</Text><Text style={s.resultText}>{result}</Text></View>}
+            <Action title="Открыть админ-панель" secondary onPress={onNavigateToAdmin}/>
+            <Text style={s.disclaimer}>AI только группирует информацию и предлагает приоритеты. Блокировки, удаление и решения по жалобам подтверждает администратор.</Text>
+          </>}
           {active === "photo-studio" && <>
             <TouchableOpacity onPress={()=>{void choosePhoto();}} style={s.uploadArea}>
               {photoUri ? <Image source={{uri:photoUri}} style={s.photoPreview} resizeMode="cover"/> : <><PremiumIcon name="sparkle" size={34} color={palette.gold}/><Text style={s.uploadTitle}>Добавь фото своей работы</Text><Text style={s.small}>JPG · PNG · WEBP</Text></>}

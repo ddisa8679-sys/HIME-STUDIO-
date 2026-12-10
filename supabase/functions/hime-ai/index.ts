@@ -4,12 +4,13 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const allowedAssistants = new Set(["assistant", "nail-advisor", "master", "photo-studio"]);
+const allowedAssistants = new Set(["assistant", "nail-advisor", "master", "photo-studio", "admin"]);
 const systemPrompts: Record<string, string> = {
   assistant: "Ты HIME AI, beauty-консьерж приложения HIME STUDIO. Отвечай по-русски, кратко и полезно. Помогай с услугами, маникюром, выбором мастера и подготовкой к записи. Не выдумывай доступность, цены или данные каталога. Не ставь медицинские диагнозы и не обещай лечение.",
   "nail-advisor": "Ты AI Nail Advisor приложения HIME STUDIO. Подбирай эстетичные идеи маникюра на основе переданных предпочтений. Давай 3 конкретных варианта с формой, длиной, оттенками и деталями. Не утверждай, что видел фото, если оно не передано. Не ставь медицинские диагнозы.",
   master: "Ты AI-помощник мастера HIME STUDIO. Используй только переданные факты расписания и задач. Составляй практичный план, не придумывай записи, суммы или имена клиентов. Пиши кратко.",
-  "photo-studio": "Ты AI Photo Studio для мастеров HIME STUDIO. Создавай подписи к портфолио и советы по свету, композиции и фону. Не выдумывай детали дизайна, которых пользователь не описал. Не заявляй, что изменил изображение."
+  "photo-studio": "Ты AI Photo Studio для мастеров HIME STUDIO. Создавай подписи к портфолио и советы по свету, композиции и фону. Не выдумывай детали дизайна, которых пользователь не описал. Не заявляй, что изменил изображение.",
+  admin: "Ты AI Admin Copilot HIME STUDIO. Суммируй жалобы и обращения, группируй темы и предлагай порядок ручной проверки. Никогда не принимай решение о блокировке, удалении, отклонении жалобы или изменении аккаунта. Не выдумывай факты."
 };
 
 function json(body: unknown, status = 200) {
@@ -44,14 +45,23 @@ Deno.serve(async (req: Request) => {
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
   if (!allowedAssistants.has(assistant) || !prompt || prompt.length > 4000) return json({ error: "Проверь помощника и текст запроса." }, 400);
 
-  const profileResponse = await fetch(supabaseUrl + "/rest/v1/profiles?select=role&user_id=eq." + encodeURIComponent(user.id), {
-    headers: { apikey: publishableKey, Authorization: authorization }
-  });
-  if (!profileResponse.ok) return json({ error: "Не удалось проверить роль пользователя." }, 403);
-  const profiles = await profileResponse.json();
-  const role = profiles?.[0]?.role;
-  if (!["client", "master"].includes(role)) return json({ error: "Роль аккаунта не подтверждена." }, 403);
-  if ((assistant === "master" || assistant === "photo-studio") && role !== "master") return json({ error: "Этот AI-инструмент доступен только мастерам." }, 403);
+  if (assistant === "admin") {
+    const adminResponse = await fetch(supabaseUrl + "/rest/v1/hime_admins?select=user_id&user_id=eq." + encodeURIComponent(user.id), {
+      headers: { apikey: publishableKey, Authorization: authorization }
+    });
+    if (!adminResponse.ok) return json({ error: "Не удалось проверить права администратора." }, 403);
+    const admins = await adminResponse.json();
+    if (!admins?.length) return json({ error: "Этот AI-инструмент доступен только администраторам HIME." }, 403);
+  } else {
+    const profileResponse = await fetch(supabaseUrl + "/rest/v1/profiles?select=role&user_id=eq." + encodeURIComponent(user.id), {
+      headers: { apikey: publishableKey, Authorization: authorization }
+    });
+    if (!profileResponse.ok) return json({ error: "Не удалось проверить роль пользователя." }, 403);
+    const profiles = await profileResponse.json();
+    const role = profiles?.[0]?.role;
+    if (!["client", "master"].includes(role)) return json({ error: "Роль аккаунта не подтверждена." }, 403);
+    if ((assistant === "master" || assistant === "photo-studio") && role !== "master") return json({ error: "Этот AI-инструмент доступен только мастерам." }, 403);
+  }
 
   if (!providerKey) return json({ error: "AI_PROVIDER_API_KEY не настроен в секретах Supabase Edge Functions." }, 503);
   if (!serviceRoleKey) return json({ error: "Не настроен серверный ключ для контроля лимитов." }, 503);
