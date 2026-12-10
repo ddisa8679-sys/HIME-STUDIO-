@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - draft/home-redesign-followups
+      - feat/hime-intelligence-foundation
 jobs:
   typecheck:
     runs-on: ubuntu-latest
