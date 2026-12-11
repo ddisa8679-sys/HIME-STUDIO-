@@ -71,12 +71,13 @@ export default function AuthScreen() {
   const submit = async () => {
     const normalizedEmail = email.trim().toLowerCase();
     if (mode !== "recovery" && !normalizedEmail) { Alert.alert("Нужен e-mail", "Введи свой действующий адрес электронной почты."); return; }
+    if (mode !== "recovery" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) { Alert.alert("Проверь e-mail", "Введи адрес в формате name@example.com."); return; }
+    if ((mode === "signup" || mode === "recovery") && password.length < 8) { Alert.alert("Слишком короткий пароль", "Используй не менее 8 символов."); return; }
+    if ((mode === "signup" || mode === "recovery") && password !== repeatPassword) { Alert.alert("Пароли не совпадают", "Проверь оба поля с паролем."); return; }
+    if (mode === "signup" && !name.trim()) { Alert.alert("Укажи имя", "Нужно настоящее имя, чтобы оформить профиль."); return; }
     setBusy(true);
     try {
       if (mode === "signup") {
-        if (!name.trim()) { Alert.alert("Укажи имя", "Нужно настоящее имя, чтобы оформить профиль."); return; }
-        if (password.length < 8) { Alert.alert("Слишком короткий пароль", "Используй не менее 8 символов."); return; }
-        if (password !== repeatPassword) { Alert.alert("Пароли не совпадают", "Проверь оба поля с паролем."); return; }
         const { data, error } = await supabase.auth.signUp({
           email: normalizedEmail,
           password,
@@ -93,8 +94,6 @@ export default function AuthScreen() {
         if (error) throw error;
         setNotice("Ссылка для сброса пароля отправлена на " + normalizedEmail + ".");
       } else {
-        if (password.length < 8) { Alert.alert("Слишком короткий пароль", "Используй не менее 8 символов."); return; }
-        if (password !== repeatPassword) { Alert.alert("Пароли не совпадают", "Проверь оба поля с паролем."); return; }
         const { error } = await supabase.auth.updateUser({ password });
         if (error) throw error;
         setNotice("Пароль обновлён. Аккаунт снова защищён.");
@@ -165,9 +164,9 @@ const s = StyleSheet.create({
   primary: { backgroundColor: "#7A263F", borderRadius: 12, padding: 16, alignItems: "center", marginTop: 7, borderWidth: 1, borderColor: "#A85A70" },
   primaryText: { color: "#FFF", fontSize: 14, fontWeight: "700" },
   linkButton: { alignItems: "center", padding: 13 },
-  link: { color: "#651D32", fontWeight: "700", fontSize: 12 },
+  link: { color: "#D7A6B6", fontWeight: "700", fontSize: 12 },
   bottom: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: 20 },
   bottomText: { color: "#A89AA0", fontSize: 12 },
-  notice: { color: "#651D32", backgroundColor: "#211319", padding: 12, borderRadius: 9, fontSize: 12, lineHeight: 18, marginBottom: 10 },
+  notice: { color: "#F5DDE5", backgroundColor: "#211319", padding: 12, borderRadius: 9, fontSize: 12, lineHeight: 18, marginBottom: 10 },
   foot: { textAlign: "center", color: "#7F6D75", fontSize: 9, letterSpacing: 1, marginTop: 30 },
 });
