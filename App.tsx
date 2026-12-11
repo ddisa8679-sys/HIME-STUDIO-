@@ -309,15 +309,13 @@ export default function App() {
       if (avatarPath) masterPayload.avatar_path = avatarPath;
       const { error: masterError } = await supabase.from("master_profiles").upsert(masterPayload, { onConflict: "user_id" });
       if (masterError) { Alert.alert("Имя сохранено, но профиль мастера не обновлён", masterError.message); return; }
-      await supabase.from("master_services").delete().eq("master_id", auth.user.id);
-      const serviceRows = prices.filter(p => p.title.trim()).map((p, i) => ({ master_id: auth.user.id, title: p.title.trim(), price: Number(String(p.amount).replace(",", ".").replace(/[^0-9.]/g, "")) || 0, is_active: true }));
-      if (serviceRows.length) {
-        const { error: serviceError } = await supabase.from("master_services").insert(serviceRows);
-        if (serviceError) { Alert.alert("Профиль сохранён, но прайс не обновился", serviceError.message); return; }
-      }
+      // Services are managed in StudioWorkspace. Never delete and recreate the
+      // catalogue during a profile save: that would erase service IDs, durations,
+      // publication states and links to existing bookings.
+
     }
     setMasterName(masterName.trim() || profileName.trim());
-    Alert.alert("Сохранено", "Профиль, город и услуги сохранены.");
+    Alert.alert("Сохранено", "Профиль и город обновлены. Прайс управляется отдельно в кабинете мастера.");
   };
 
   const signOut = async () => {
