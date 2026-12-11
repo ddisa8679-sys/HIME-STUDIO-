@@ -16,8 +16,8 @@ function Field({ value, onChangeText, placeholder }: { value: string; onChangeTe
   return <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#9A8C91" style={s.input}/>;
 }
 
-export default function StudioWorkspace({ role, city, fullName }: { role: Role; city: string; fullName: string }) {
-  const [screen, setScreen] = useState<Screen>(role === "master" ? "calendar" : "bookings");
+export default function StudioWorkspace({ role, city, fullName, initialSection = "calendar" }: { role: Role; city: string; fullName: string; initialSection?: "calendar" | "services" }) {
+  const [screen, setScreen] = useState<Screen>(role === "master" ? initialSection : "bookings");
   const [userId, setUserId] = useState("");
   const [rows, setRows] = useState<any[]>([]);
   const [services, setServices] = useState<Service[]>([]);
