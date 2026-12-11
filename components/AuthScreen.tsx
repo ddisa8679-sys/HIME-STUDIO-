@@ -71,7 +71,7 @@ export default function AuthScreen() {
   const submit = async () => {
     const normalizedEmail = email.trim().toLowerCase();
     if (mode !== "recovery" && !normalizedEmail) { Alert.alert("Нужен e-mail", "Введи свой действующий адрес электронной почты."); return; }
-    if (mode !== "recovery" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) { Alert.alert("Проверь e-mail", "Введи адрес в формате name@example.com."); return; }
+    if (mode !== "recovery" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) { Alert.alert("Проверь e-mail", "Введи адрес в формате name@example.com."); return; }
     if ((mode === "signup" || mode === "recovery") && password.length < 8) { Alert.alert("Слишком короткий пароль", "Используй не менее 8 символов."); return; }
     if ((mode === "signup" || mode === "recovery") && password !== repeatPassword) { Alert.alert("Пароли не совпадают", "Проверь оба поля с паролем."); return; }
     if (mode === "signup" && !name.trim()) { Alert.alert("Укажи имя", "Нужно настоящее имя, чтобы оформить профиль."); return; }
