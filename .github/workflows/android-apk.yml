@@ -1,4 +1,8 @@
 name: Android APK
+
+concurrency:
+  group: hime-android-apk-${{ github.ref }}
+  cancel-in-progress: true
 on:
   workflow_dispatch:
   push:
