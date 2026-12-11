@@ -183,7 +183,7 @@ export default function App() {
         supabase.from("master_working_hours").select("weekday,is_working,starts_at,ends_at").eq("master_id",selectedMaster.user_id),
         supabase.from("master_breaks").select("weekday,starts_at,ends_at").eq("master_id",selectedMaster.user_id),
         supabase.from("master_schedule_exceptions").select("exception_date,is_day_off,starts_at,ends_at").eq("master_id",selectedMaster.user_id).gte("exception_date",dateKey(start)).lt("exception_date",dateKey(end)),
-        supabase.from("bookings").select("starts_at,ends_at,status").eq("master_id",selectedMaster.user_id).in("status",["pending","confirmed"]).gte("starts_at",from).lt("starts_at",to),
+        supabase.from("bookings").select("starts_at,ends_at,status").eq("master_id",selectedMaster.user_id).in("status",["pending","confirmed"]).or(`and(starts_at.gte.${from},starts_at.lt.${to}),and(starts_at.lt.${from},ends_at.gt.${from})`),
       ]);
       if (!active) return;
       const days=dateKeys.map(day=>{
