@@ -7,8 +7,8 @@ const rose = "#B85A76";
 const skin = "#F1C9BC";
 const light = "#F8E8E5";
 
-export function HeroMascot() {
-  return <Svg width="100%" height="210" viewBox="0 0 340 220">
+export function HeroMascot({ height = 210 }: { height?: number }) {
+  return <Svg width="100%" height={height} viewBox="0 0 340 220">
     <Defs>
       <LinearGradient id="hair" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#3C1A2B"/><Stop offset="1" stopColor="#100B12"/></LinearGradient>
       <LinearGradient id="dress" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#8D3150"/><Stop offset="1" stopColor="#3A1427"/></LinearGradient>
