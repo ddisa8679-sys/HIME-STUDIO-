@@ -304,7 +304,7 @@ export default function App() {
         if (uploadError) { Alert.alert("Не удалось загрузить фото", uploadError.message); return; }
         avatarPath = path;
       }
-      const masterPayload: any = { user_id: auth.user.id, display_name: masterName.trim() || profileName.trim(), bio: masterBio.trim(), is_visible: true };
+      const masterPayload: any = { user_id: auth.user.id, display_name: masterName.trim() || profileName.trim(), bio: masterBio.trim() };
       if (avatarPath) masterPayload.avatar_path = avatarPath;
       const { error: masterError } = await supabase.from("master_profiles").upsert(masterPayload, { onConflict: "user_id" });
       if (masterError) { Alert.alert("Имя сохранено, но профиль мастера не обновлён", masterError.message); return; }
