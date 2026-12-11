@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInpu
 import * as ImagePicker from "expo-image-picker";
 import { supabase } from "../lib/supabase";
 import HimeMonogram from "./HimeMonogram";
+import { HeroMascot } from "./HimeArtwork";
 import PremiumIcon from "./PremiumIcon";
 
 type Role = "client" | "master";
@@ -242,6 +243,22 @@ export default function HimeIntelligenceScreen({ role, isAdmin, onNavigateToMast
           <Text style={s.description}>{current?.description}</Text>
 
           {active === "assistant" && <>
+            <View style={s.assistantHero}>
+              <View style={s.assistantMascot}><HeroMascot height={116}/></View>
+              <View style={s.assistantHeroCopy}>
+                <Text style={s.assistantHeroKicker}>HIME PERSONAL CONCIERGE</Text>
+                <Text style={s.assistantHeroTitle}>Твой beauty-помощник</Text>
+                <Text style={s.assistantHeroText}>Подскажу по дизайну, услугам и выбору мастера.</Text>
+              </View>
+            </View>
+            {messages.length === 1 && <View style={s.quickPrompts}>
+              <Text style={s.label}>БЫСТРЫЙ СТАРТ</Text>
+              <View style={s.chips}>
+                <Chip title="Идеи маникюра" active={false} onPress={()=>setPrompt("Подбери мне идеи маникюра в бордовых оттенках.")}/>
+                <Chip title="Найти мастера" active={false} onPress={()=>setPrompt("Помоги выбрать мастера и записаться.")}/>
+                <Chip title="Уход за ногтями" active={false} onPress={()=>setPrompt("Дай советы по уходу за ногтями.")}/>
+              </View>
+            </View>}
             <View style={s.chatArea}>
               {messages.map((item, index) => <View key={index} style={[s.bubble, item.role === "user" ? s.userBubble : s.aiBubble]}><Text style={s.bubbleText}>{item.content}</Text></View>)}
               {busy && <View style={s.loadingRow}><ActivityIndicator color={palette.gold} /><Text style={s.small}>HIME готовит ответ…</Text></View>}
@@ -369,7 +386,14 @@ const s = StyleSheet.create({
   resultText: { color: palette.cream, fontSize: 12, lineHeight: 19 },
   input: { backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.line, borderRadius: 11, padding: 13, color: palette.cream, fontSize: 13 },
   multiline: { minHeight: 90, textAlignVertical: "top" },
-  chatArea: { minHeight: 330, paddingVertical: 12, gap: 12 },
+  assistantHero: { flexDirection: "row", alignItems: "center", backgroundColor: palette.panel2, borderWidth: 1, borderColor: "#5A3542", borderRadius: 18, padding: 10, marginTop: 6, marginBottom: 8, overflow: "hidden" },
+  assistantMascot: { width: 116, height: 116, justifyContent: "center", overflow: "hidden" },
+  assistantHeroCopy: { flex: 1, paddingLeft: 8 },
+  assistantHeroKicker: { color: palette.gold, fontSize: 7, fontWeight: "800", letterSpacing: 1.1, marginBottom: 7 },
+  assistantHeroTitle: { color: palette.cream, fontSize: 16, fontWeight: "700", lineHeight: 20 },
+  assistantHeroText: { color: palette.muted, fontSize: 10, lineHeight: 15, marginTop: 6 },
+  quickPrompts: { backgroundColor: palette.panel, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: palette.line, marginTop: 8 },
+  chatArea: { minHeight: 250, paddingVertical: 12, gap: 12 },
   bubble: { maxWidth: "88%", borderRadius: 15, padding: 13 },
   aiBubble: { alignSelf: "flex-start", backgroundColor: palette.panel2, borderWidth: 1, borderColor: palette.line },
   userBubble: { alignSelf: "flex-end", backgroundColor: palette.burgundy },
