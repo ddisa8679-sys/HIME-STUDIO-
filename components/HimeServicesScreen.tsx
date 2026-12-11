@@ -60,8 +60,9 @@ export default function HimeServicesScreen({role,onNavigateToWorkspace}:Props){
  useEffect(()=>{void(async()=>{const id=await loadUser();if(id){await Promise.all([loadConversations(id),loadNotifications(id),loadRewards(id)]);if(role==="client"){const {data}=await supabase.from("master_profiles").select("user_id,display_name").eq("is_visible",true).order("display_name");setMasters(data||[]);}else{const [{data:b},{data:r}]=await Promise.all([supabase.from("bookings").select("id,status").eq("master_id",id),supabase.from("reviews").select("rating").eq("master_id",id)]);setStats({total:b?.length||0,completed:(b||[]).filter(x=>x.status==="completed").length,pending:(b||[]).filter(x=>x.status==="pending").length,reviews:r?.length||0});}}})();},[role]);
  const startChat=async(masterId:string,name:string)=>{
   if(!userId)return;
-  const {data,error}=await supabase.from("hime_conversations").upsert({client_id:userId,master_id:masterId},{onConflict:"client_id,master_id"}).select("id,client_id,master_id,last_message_at").single();
-  if(error){Alert.alert("Не удалось начать чат",error.message);return;}
+  let {data,error}=await supabase.from("hime_conversations").select("id,client_id,master_id,last_message_at").eq("client_id",userId).eq("master_id",masterId).maybeSingle();
+  if(!data&&!error){const created=await supabase.from("hime_conversations").insert({client_id:userId,master_id:masterId}).select("id,client_id,master_id,last_message_at").single();data=created.data;error=created.error;}
+  if(error||!data){Alert.alert("Не удалось начать чат",error?.message||"Неизвестная ошибка");return;}
   const c={...data,peerName:name,lastText:"Начните общение"} as Conversation;await loadConversations();await loadMessages(c);
  };
  const send=async()=>{
